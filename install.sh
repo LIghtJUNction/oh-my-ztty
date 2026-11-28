@@ -5,11 +5,12 @@ VERSION=0.2.17
 die() { printf 'oh-my-ztty: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
-Usage: sh install.sh [--version X.Y.Z] [--from ARCHIVE] [--sha256 HEX]
+Usage: sh install.sh [--system | --user] [--version X.Y.Z | --from ARCHIVE] [--sha256 HEX]
                      [--bin-dir DIR] [--desktop | --no-desktop]
                      [--memory-manager | --no-memory-manager]
-Installs into $XDG_DATA_HOME/oh-my-ztty (default ~/.local/share).
-Commands go in ~/.local/bin. Install ztty through your system package manager.
+Installs the rolling package on Arch Linux. Use --user for a per-user build.
+User builds follow the upstream source and install commands into ~/.local/bin.
+Install ztty through your system package manager.
 --from requires a .sha256 sidecar or an explicit --sha256.
 Desktop entry preference is remembered; --desktop enables it, --no-desktop disables it.
 zmem is the default system memory manager; its setup uses sudo and replaces old managers.
@@ -18,19 +19,21 @@ zmem is the default system memory manager; its setup uses sudo and replaces old 
 Run omztty shell or omztty terminal with native zrun installed. For the zsh preset, use omztty shell --zsh. Your login shell and .zshrc stay yours.
 EOF
 }
-archive= expected= desktop= memory_manager=
+archive= expected= desktop= memory_manager= mode= explicit_version=
 bindir=${OMZTTY_BIN_DIR:-"$HOME/.local/bin"}
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --version|--from|--sha256|--bin-dir)
             [ "$#" -ge 2 ] || die "missing value for $1"
             case "$1" in
-                --version) VERSION=${2#v} ;;
+                --version) VERSION=${2#v}; explicit_version=1 ;;
                 --from) archive=$2 ;;
                 --sha256) expected=$2 ;;
                 --bin-dir) bindir=$2 ;;
             esac
             shift 2 ;;
+        --system) mode=system; shift ;;
+        --user) mode=user; shift ;;
         --desktop) desktop=1; shift ;;
         --no-desktop) desktop=0; shift ;;
         --memory-manager) memory_manager=1; shift ;;
@@ -41,20 +44,43 @@ while [ "$#" -gt 0 ]; do
 done
 [ "$(uname -s)" = Linux ] || die "this release supports Linux"
 case "$(uname -m)" in x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=aarch64 ;; *) die "unsupported architecture" ;; esac
-for tool in tar sha256sum awk sed grep tr readlink mktemp flock; do command -v "$tool" >/dev/null 2>&1 || die "required command not found: $tool"; done
-command -v zsh >/dev/null 2>&1 || die "install zsh with your distribution package manager first"
-zsh -dfc 'autoload -Uz is-at-least; is-at-least 5.9 "$ZSH_VERSION"' || die "zsh 5.9 or newer is required"
 datahome=${XDG_DATA_HOME:-"$HOME/.local/share"}
 case "$datahome:$bindir" in *'
 '*) die "installation paths must not contain a newline" ;; esac
 case "$datahome" in /*) ;; *) die "XDG_DATA_HOME must be absolute" ;; esac
 case "$bindir" in /*) ;; *) die "--bin-dir must be absolute" ;; esac
+base="$datahome/oh-my-ztty"
+if [ "$mode" = system ] || { [ -z "$mode$archive$explicit_version" ] &&
+    [ ! -f "$base/.owner" ] && command -v pacman >/dev/null 2>&1; }; then
+    command -v pacman >/dev/null 2>&1 || die "no supported system package manager found"
+    [ -z "$archive$expected$explicit_version" ] || die "archive options require --user"
+    [ -z "$desktop$memory_manager" ] || die "desktop and memory setup options require --user"
+    for helper in yay paru; do
+        if command -v "$helper" >/dev/null 2>&1; then
+            exec "$helper" -S oh-my-ztty-git
+        fi
+    done
+    command -v makepkg >/dev/null 2>&1 || die "install base-devel to build the Arch package"
+    command -v git >/dev/null 2>&1 || die "install git to build the Arch package"
+    cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/oh-my-ztty
+    mkdir -p -- "$cache"
+    package_tmp=$(mktemp -d "$cache/arch.XXXXXXXX")
+    trap 'rm -rf -- "$package_tmp"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    git clone --depth=1 --branch main https://github.com/LIghtJUNction/oh-my-ztty.git "$package_tmp/source"
+    cd "$package_tmp/source/packaging/aur/oh-my-ztty-git"
+    BUILDDIR="$package_tmp/build" makepkg -si
+    exit
+fi
+for tool in tar sha256sum awk sed grep tr readlink mktemp flock; do command -v "$tool" >/dev/null 2>&1 || die "required command not found: $tool"; done
+command -v zsh >/dev/null 2>&1 || die "install zsh with your distribution package manager first"
+zsh -dfc 'autoload -Uz is-at-least; is-at-least 5.9 "$ZSH_VERSION"' || die "zsh 5.9 or newer is required"
 # The data directory also exists before the first install and after an uninstall.
 # Lock its inode so concurrent lifecycle commands cannot switch or collect each other's release.
 mkdir -p -- "$datahome"
 exec 9<"$datahome"
 flock -x 9 || die "cannot lock the installation"
-base="$datahome/oh-my-ztty"
 [ ! -L "$base" ] || die "installation root must not be a symlink"
 if [ -e "$base" ]; then
     [ -f "$base/.owner" ] && [ "$(cat "$base/.owner")" = oh-my-ztty-v1 ] || die "unowned installation directory: $base"
@@ -106,7 +132,14 @@ remove_desktop_link() {
 if [ "$desktop" = 1 ] && { [ -e "$desktop_path" ] || [ -L "$desktop_path" ]; }; then
     [ -L "$desktop_path" ] && [ "$(readlink "$desktop_path")" = "$base/oh-my-ztty.desktop" ] || die "desktop entry already exists: $desktop_path"
 fi
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/oh-my-ztty.XXXXXXXX")
+if [ -z "$archive$explicit_version" ]; then
+    for tool in git cargo python3; do command -v "$tool" >/dev/null 2>&1 || die "required for source build: $tool"; done
+    build_cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/oh-my-ztty
+    mkdir -p -- "$build_cache"
+    tmp=$(mktemp -d "$build_cache/source.XXXXXXXX")
+else
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/oh-my-ztty.XXXXXXXX")
+fi
 stage=
 preference_tmp=
 memory_preference_tmp=
@@ -136,7 +169,12 @@ valid_version() {
     printf '%s\n' "$1" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
 }
 valid_version "$VERSION" || die "invalid version"
-if [ -z "$archive" ]; then
+if [ -z "$archive$explicit_version" ]; then
+    git clone --depth=1 --branch main https://github.com/LIghtJUNction/oh-my-ztty.git "$tmp/source"
+    python3 "$tmp/source/scripts/rolling_sources.py" --output "$tmp"
+    version=$(cat "$tmp/source/VERSION")
+    archive="$tmp/oh-my-ztty-$version-linux-$arch.tar.gz"
+elif [ -z "$archive" ]; then
     name="oh-my-ztty-$VERSION-linux-$arch.tar.gz"
     url="https://github.com/LIghtJUNction/oh-my-ztty/releases/download/v$VERSION"
     archive="$tmp/$name"
@@ -168,7 +206,9 @@ for exe in omztty ssmcp zdot zshard zfetch zmem; do [ -x "$payload/bin/$exe" ] |
 [ -f "$payload/config/zmem/zmem.conf" ] || die "bundle missing zmem configuration"
 # A locally derived archive may share VERSION with a later official build.
 release_name() {
-    if [ -f "$1/LOCAL-PROVENANCE.json" ] && [ ! -L "$1/LOCAL-PROVENANCE.json" ]; then
+    if [ -f "$1/ROLLING" ] && [ ! -L "$1/ROLLING" ]; then
+        printf '%s-rolling-%.16s-%s\n' "$2" "$4" "$3"
+    elif [ -f "$1/LOCAL-PROVENANCE.json" ] && [ ! -L "$1/LOCAL-PROVENANCE.json" ]; then
         printf '%s-local-%.12s-%s\n' "$2" "$4" "$3"
     else
         [ ! -e "$1/LOCAL-PROVENANCE.json" ] && [ ! -L "$1/LOCAL-PROVENANCE.json" ] || return 1

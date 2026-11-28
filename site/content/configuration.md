@@ -57,7 +57,7 @@ Before Git is enabled, `omztty rc backups` and `omztty rc restore BACKUP_ID` man
 
 ## Refresh defaults after an upgrade
 
-Update the suite with `omztty update` for a per-user installation, or `yay -Syu oh-my-ztty-bin` for the AUR package. Then refresh its defaults:
+Update the suite with `omztty update` for a per-user installation, or `yay -Syu --devel` for the AUR package. Then refresh its defaults:
 
 ```sh
 omztty config refresh
@@ -121,7 +121,7 @@ omztty config remove
 
 `remove` uses the saved manifest, checks link ownership and restores originals. A destination replaced outside zdot is preserved and reported. To change manifest mappings, remove the deployment, edit the manifest and apply it again.
 
-For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-bin`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
+For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-git`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
 
 ## Configuration files
 

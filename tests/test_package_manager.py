@@ -32,26 +32,35 @@ class PackagedInstallationTests(unittest.TestCase):
             target.write_text("#!/bin/sh\ntouch \"$ACTION_SENTINEL\"\nexit 99\n")
             target.chmod(0o755)
         self.env["ACTION_SENTINEL"] = str(sentinel)
+        shutil.copy2(ROOT / "install.sh", self.package / "install.sh")
+        for name in ("pacman", "yay"):
+            target = self.commands / name
+            target.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ACTION_SENTINEL\"\n")
+            target.chmod(0o755)
 
     def runtime(self, path, marker):
         (path / "bin").mkdir(parents=True)
         shutil.copy2(ROOT / "bin/omztty", path / "bin/omztty")
         (path / "VERSION").write_text("0.2.2\n")
-        (path / "PACKAGE_MANAGER").write_text("pacman\n")
+        (path / "PACKAGE_MANAGER").write_text("pacman\noh-my-ztty-git\n")
         (path / "config/zsh").mkdir(parents=True)
         (path / "config/zsh/.zshrc").write_text(f"typeset -g BOOT_MARKER={marker}\n")
         return path
 
-    def test_packaged_update_and_uninstall_do_not_mutate_files(self):
-        for command, hint in (("update", "yay -Syu oh-my-ztty-bin"),
-                              ("uninstall", "sudo pacman -R oh-my-ztty-bin")):
-            with self.subTest(command=command):
-                result = subprocess.run([str(self.commands / "omztty"), command],
-                                        env=self.env, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn(hint, result.stderr)
-                self.assertFalse(self.sentinel.exists())
-                self.assertTrue((self.package / "VERSION").is_file())
+    def test_packaged_update_uses_the_rolling_system_package(self):
+        result = subprocess.run([str(self.commands / "omztty"), "update"],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.sentinel.read_text(), "-S\noh-my-ztty-git\n")
+        self.assertFalse((self.home / ".local/share/oh-my-ztty").exists())
+
+    def test_packaged_uninstall_leaves_removal_to_pacman(self):
+        result = subprocess.run([str(self.commands / "omztty"), "uninstall"],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("sudo pacman -R oh-my-ztty-git", result.stderr)
+        self.assertFalse(self.sentinel.exists())
+        self.assertTrue((self.package / "VERSION").is_file())
 
     def boot(self):
         result = subprocess.run(

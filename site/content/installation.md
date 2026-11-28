@@ -2,9 +2,9 @@
 
 Install the independent native [zrun shell](https://github.com/LIghtJUNction/zrun) for the default terminal. Use `OMZTTY_ZRUN=/absolute/path/to/zrun` to select an installation explicitly, or open `omztty terminal --zsh` for the Ink zsh preset.
 
-Choose a per-user release installation or the Arch Linux package. Both provide the same suite commands; use the matching update and removal instructions below.
+Install the rolling system package on Arch or build the rolling suite under your account. Both provide the same suite commands.
 
-Install ztty through your system package manager for graphical terminal sessions. The suite provides the shell framework and configuration tools. Installing a release and managing its configuration require neither Rust nor Python.
+Install ztty through your system package manager for graphical terminal sessions. The suite provides the shell framework and configuration tools. An offline release archive can be installed without a build toolchain.
 
 ## Requirements
 
@@ -20,24 +20,24 @@ Install ztty through your system package manager for graphical terminal sessions
 | Graphics libraries | X11, Xrender, Xft, Fontconfig, Wayland, xkbcommon, FreeType, HarfBuzz, EGL and GLES |
 | Binary ABI | glibc 2.34 or newer and libgcc for ztty and ssmcp |
 
-The ztty 0.5.2 binary needs the listed graphics libraries even when you select the X11 backend. The release workflow targets Ubuntu 24.04 for both architectures. Other distributions also need compatible libraries.
+The system ztty package supplies the terminal and its graphics dependencies. Rolling builds need Git, Cargo, Python 3.11+, a C toolchain, pkg-config and OpenSSL development headers. The release workflow targets Ubuntu 24.04 for both architectures. Other distributions also need compatible libraries.
 
 Install Neovim, other applications and language servers separately when you want to use their profiles.
 
 On Ubuntu 24.04, install the basic dependencies with:
 
 ```sh
-sudo apt-get install zsh git curl libx11-6 libxrender1 libxft2 libfontconfig1 \
+sudo apt-get install build-essential pkg-config libssl-dev python3 zsh git curl libx11-6 libxrender1 libxft2 libfontconfig1 \
   libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 \
   libfreetype6 libharfbuzz0b libegl1 libgles2 libgcc-s1
 ```
 
 ## Arch Linux (AUR)
 
-Install the [oh-my-ztty-bin package](https://aur.archlinux.org/packages/oh-my-ztty-bin) with an AUR helper:
+Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
 
 ```sh
-yay -S oh-my-ztty-bin ztty
+yay -S oh-my-ztty-git
 omztty doctor
 omztty shell
 ```
@@ -45,18 +45,18 @@ omztty shell
 With Git and Arch's `base-devel` tools installed, the package can also be built directly:
 
 ```sh
-git clone https://aur.archlinux.org/oh-my-ztty-bin.git
-cd oh-my-ztty-bin
+git clone https://aur.archlinux.org/oh-my-ztty-git.git
+cd oh-my-ztty-git
 makepkg -si
 ```
 
-The package installs prebuilt release binaries under `/usr/lib/oh-my-ztty` and provides `/usr/bin/omztty`. Update it through your AUR helper:
+The package builds the current upstream sources under pacman ownership. Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Update directly with `omztty update` or include development packages in regular updates:
 
 ```sh
-yay -Syu oh-my-ztty-bin
+yay -Syu --devel
 ```
 
-If you adopted the application profile, run `omztty config refresh` after upgrading. This updates defaults you have not changed. Use the package manager to remove the runtime; `omztty update` and `omztty uninstall` are for per-user installations.
+If you adopted the application profile, run `omztty config refresh` after upgrading. This updates defaults you have not changed. Use the package manager to remove the runtime.
 
 If an older per-user installation is also on your PATH, use `/usr/bin/omztty` to select the package explicitly.
 
@@ -64,20 +64,20 @@ Restore adopted configurations before removing the package:
 
 ```sh
 omztty config remove
-sudo pacman -R oh-my-ztty-bin
+sudo pacman -R oh-my-ztty-git
 ```
 
-## Install a release
+## Install per user
 
 Use the installer to keep the suite under your own account. Download it as a file, then run it:
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
-sh install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
+sh install.sh --user
 ~/.local/bin/omztty doctor
 ```
 
-The installer downloads the archive for your architecture, verifies its SHA-256 and file manifest, then installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`.
+The installer builds the current upstream sources, verifies the resulting archive, then installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`.
 
 Commands go into `~/.local/bin` by default. You can use the absolute launcher path to initialize configuration and save its PATH entry:
 

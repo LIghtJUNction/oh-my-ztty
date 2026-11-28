@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -42,12 +41,15 @@ class Installation(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def bundle(self, version, warm_exit=0, real_zshard=False, local=None):
-        identity = f"{version}-{local}" if local else version
+    def bundle(self, version, warm_exit=0, real_zshard=False, local=None, rolling=None):
+        variant = local or rolling
+        identity = f"{version}-{variant}" if variant else version
         stage = self.work / ("stage-" + identity) / "oh-my-ztty"
         stage.mkdir(parents=True)
         if local:
             (stage / "LOCAL-PROVENANCE.json").write_text(json.dumps({"source": local}))
+        if rolling:
+            (stage / "ROLLING").write_text(rolling + "\n")
         for rel in ["install.sh", "uninstall.sh", "bin/omztty", "bin/zshard",
                     "bin/omztty-config", "bin/omztty-manage", "bin/omztty-setup", "bin/omztty-sync",
                     "config/zsh/settings-lib.zsh", "config/zsh/settings.zsh",
@@ -197,28 +199,28 @@ class Installation(unittest.TestCase):
         self.assertTrue((self.home / "memory-sudo-args").exists())
         self.assertEqual((self.base / ".memory-manager-enabled").read_text(), "1\n")
 
+    def test_rolling_builds_can_replace_one_another_with_the_same_version(self):
+        first, second = "a" * 40, "b" * 40
+        self.install(self.bundle("0.1.0", rolling=first))
+        old = (self.base / "current").resolve()
+        socket = self.cli("ztty", "--test-socket").stdout
+        self.install(self.bundle("0.1.0", rolling=second))
+        self.assertIn(second[:12], self.cli("version").stdout)
+        self.assertNotEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        self.assertFalse(old.exists())
+
     def serve_update(self, version, archive):
-        """Serve only the expected release URLs through a local curl stub."""
+        """Supply the rolling bootstrap and a local source-build fixture."""
         downloads = self.work / "downloads"
         downloads.mkdir()
         installer = downloads / "install.sh"
-        installer.write_text(re.sub(r"(?m)^VERSION=\S+$", "VERSION=" + version,
-                                    (ROOT / "install.sh").read_text()))
-        installer_digest = installer.with_name("install.sh.sha256")
-        installer_digest.write_text(f"{sha(installer)}  install.sh\n")
+        shutil.copy2(ROOT / "install.sh", installer)
         asset = downloads / f"oh-my-ztty-{version}-linux-{os.uname().machine}.tar.gz"
         shutil.copy2(archive, asset)
         asset_digest = asset.with_name(asset.name + ".sha256")
         asset_digest.write_text(f"{sha(asset)}  {asset.name}\n")
-        release_url = "https://github.com/LIghtJUNction/oh-my-ztty/releases"
-        installer_url = release_url + "/latest/download/install.sh"
-        asset_url = release_url + f"/download/v{version}/{asset.name}"
-        sources = {
-            installer_url: str(installer),
-            installer_url + ".sha256": str(installer_digest),
-            asset_url: str(asset),
-            asset_url + ".sha256": str(asset_digest),
-        }
+        installer_url = "https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh"
+        sources = {installer_url: str(installer)}
         mapping = downloads / "urls.json"
         mapping.write_text(json.dumps(sources))
         fake_bin = self.work / "fake-bin"
@@ -234,6 +236,30 @@ if len(urls) != 1 or urls[0] not in sources or args.count("-o") != 1:
 shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
 """)
         curl.chmod(0o755)
+        git = fake_bin / "git"
+        git.write_text(f"#!{sys.executable}\n" + """import os, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args[:-1] != ['clone', '--depth=1', '--branch', 'main',
+                 'https://github.com/LIghtJUNction/oh-my-ztty.git']:
+    raise SystemExit('unexpected git invocation: ' + repr(args))
+source = Path(args[-1])
+(source / 'scripts').mkdir(parents=True)
+(source / 'VERSION').write_text(os.environ['OMZTTY_TEST_VERSION'] + '\\n')
+(source / 'scripts/rolling_sources.py').write_text('''import os, shutil, sys
+from pathlib import Path
+asset = Path(os.environ['OMZTTY_TEST_ASSET'])
+out = Path(sys.argv[2])
+shutil.copy2(asset, out / asset.name)
+shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
+''')
+""")
+        git.chmod(0o755)
+        cargo = fake_bin / "cargo"
+        cargo.write_text("#!/bin/sh\nexit 99\n")
+        cargo.chmod(0o755)
+        self.env["OMZTTY_TEST_VERSION"] = version
+        self.env["OMZTTY_TEST_ASSET"] = str(asset)
         self.env["OMZTTY_TEST_FETCH_MAP"] = str(mapping)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
 

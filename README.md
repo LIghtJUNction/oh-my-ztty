@@ -8,28 +8,28 @@ On Linux, `omztty shell` and `omztty terminal` open the independent zrun shell. 
 
 ## Install
 
-### Per-user release
+### Linux installer
 
 Install `ztty` through your system package manager for the graphical terminal. Download and inspect the suite installer before running it.
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
-~/.local/bin/omztty shell
+omztty shell
 ```
 
-Linux x86_64 and ARM64. Requires system zsh; the graphical terminal uses X11/fontconfig. The bundle includes the Project Z components and a native application configuration profile. The terminal suite installs per user. By default, the installer also uses sudo to set up zmem as the system memory manager; use `--no-memory-manager` for a per-user-only install. Installation is repeatable. Your login shell and existing tools remain available. Runtime and configuration commands need no Rust or Python.
+The installer uses the system package on Arch Linux. On other Linux distributions, it builds the suite and its components from their current upstream branches. Use `sh install.sh --user --no-memory-manager` for an explicit user-only installation. See the [installation guide](docs/installation.md) for build dependencies.
 
 ### Arch Linux (AUR)
 
-Install the [oh-my-ztty-bin package](https://aur.archlinux.org/packages/oh-my-ztty-bin) with an AUR helper:
+Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 ```
 
-Use your AUR helper to upgrade the system package. Configuration adoption remains explicit through the commands below. Before removing the package, run `omztty config remove` to restore adopted configurations, then remove it with your package manager. [Installation guide](docs/installation.md#arch-linux-aur) includes the `makepkg` route.
+Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Run `omztty update` to rebuild the current package, or include development packages in regular updates with `yay -Syu --devel`. Configuration adoption remains explicit through the commands below. Before removing the package, run `omztty config remove` to restore adopted configurations, then remove it with your package manager. [Installation guide](docs/installation.md#arch-linux-aur) includes the `makepkg` route.
 
 ## The suite
 
@@ -43,7 +43,7 @@ Use your AUR helper to upgrade the system package. Configuration adoption remain
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | On-demand MCP workspace connection for AI |
 | [zmem](https://github.com/LIghtJUNction/zmem) | System memory pressure, managed background jobs and adaptive Swap |
 
-Development follows each component's latest default branch. Git submodules and `dependencies.lock.json` record the exact sources selected for a build. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
+Rolling builds follow the component repositories and record the exact source commits in `BUILD.json`. The tagged release workflow also retains its source snapshot. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
 
 ## System memory
 
@@ -118,7 +118,7 @@ omztty memory          # Inspect memory pressure and Swap
 omztty ai context      # Emit explicit shell context
 omztty ai connect      # Start ssmcp in your workspace
 omztty dot plan --root ~/dotfiles --target "$HOME"  # Preview dotfile changes
-omztty update          # Update a per-user installation
+omztty update          # Follow the rolling package or upstream sources
 omztty uninstall       # Restore configs and remove a per-user installation
 ```
 
@@ -139,10 +139,10 @@ cd oh-my-ztty
 python3 scripts/workspace.py status
 python3 scripts/workspace.py sync
 python3 scripts/workspace.py check
-python3 scripts/build_bundle.py
+make bundle
 ```
 
-`sync` fetches all seven default branches and records their commits and observation times in the schema 2 source lock. After the first full synchronization, `sync zshard` updates one component. The bundle compiles the four bundled native programs from those sources with Cargo's `--locked` option and respects the configured shared target directory.
+`make bundle` independently fetches the latest component sources in a temporary directory. Use `workspace.py sync` to update a development checkout or prepare a tagged snapshot.
 
 [Development and release guide](CONTRIBUTING.md) covers local checks, source updates and explicit version publication. [Architecture](docs/architecture.md) describes the runtime boundaries and extension interfaces.
 

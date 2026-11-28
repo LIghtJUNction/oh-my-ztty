@@ -33,7 +33,11 @@ EOF
 }
 case "${1:-help}" in
     -h|--help|help) usage; exit 0 ;;
-    -V|--version|version) printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"; exit 0 ;;
+    -V|--version|version)
+        printf 'oh-my-ztty %s' "$(cat "$root/VERSION")"
+        if [ -f "$root/ROLLING" ]; then printf ' (rolling %.12s)' "$(cat "$root/ROLLING")"; fi
+        printf '\n'
+        exit 0 ;;
 esac
 cmd=$1; shift
 # Inherit a shared release lock across exec, including external zrun and zsh.
@@ -67,7 +71,11 @@ suite_socket() {
     else
         IFS= read -r version < "$root/VERSION"
         generation=${root##*/}
-        if [ -f "$root/LOCAL-PROVENANCE.json" ] && [ -f "$root/.archive-sha256" ]; then
+        if [ -f "$root/ROLLING" ]; then
+            IFS= read -r revision < "$root/ROLLING"
+            terminal_id=$(stat -Lc '%d-%i' -- "$terminal_binary")
+            version=$(printf 'rolling-%.12s-%s' "$revision" "$terminal_id")
+        elif [ -f "$root/LOCAL-PROVENANCE.json" ] && [ -f "$root/.archive-sha256" ]; then
             IFS= read -r digest < "$root/.archive-sha256"
             variant=$(printf '%s-local-%.12s' "$version" "$digest")
             case "$generation" in
@@ -78,7 +86,7 @@ suite_socket() {
     fi
 }
 terminal_needs_default_shell() {
-    # Match the pinned ztty option arity without consuming its command arguments.
+    # Match ztty option arity without consuming its command arguments.
     # In particular, a value such as --name '-e' is not an execution boundary.
     while [ "$#" -gt 0 ]; do
         case "$1" in
@@ -191,7 +199,11 @@ case "$cmd" in
                 if [ "$(id -u)" -eq 0 ]; then exec "$@"; fi
                 command -v sudo >/dev/null 2>&1 || { printf 'sudo is required for system memory setup\n' >&2; exit 1; }
                 exec sudo -- "$@" ;;
-            *) exec "$root/bin/zmem" "$action" "$@" ;;
+            *)
+                if [ -f "$root/PACKAGE_MANAGER" ] && [ -x /usr/local/bin/zmem ]; then
+                    exec /usr/local/bin/zmem "$action" "$@"
+                fi
+                exec "$root/bin/zmem" "$action" "$@" ;;
         esac ;;
     ssmcp) exec "$root/bin/ssmcp" "$@" ;;
     config) exec sh "$root/bin/omztty-config" "$@" ;;
@@ -266,26 +278,27 @@ case "$cmd" in
             }
             exec zsh -df "$root/bin/omztty-sync" pull
         fi
-        if [ -f "$root/PACKAGE_MANAGER" ]; then
-            printf 'This installation is managed by pacman.\nUpdate with: yay -Syu oh-my-ztty-bin\n' >&2
-            exit 2
-        fi
-        # Reject local config conflicts before spending time on a suite download.
+        # Reject local config conflicts before updating the suite.
         if [ "$with_config" -eq 1 ]; then zsh -df "$root/bin/omztty-sync" pull; fi
+        if [ -f "$root/PACKAGE_MANAGER" ]; then
+            [ -z "$desktop_option$memory_option" ] || {
+                printf 'Desktop and memory setup options require a per-user installation.\n' >&2
+                exit 2
+            }
+            exec sh "$root/install.sh" --system
+        fi
         tmp=$(mktemp -d "${TMPDIR:-/tmp}/oh-my-ztty-update.XXXXXXXX")
         trap 'rm -rf -- "$tmp"' EXIT
         trap 'exit 130' INT
         trap 'exit 143' HUP TERM
-        url=https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download
-        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url/install.sh" -o "$tmp/install.sh"
-        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url/install.sh.sha256" -o "$tmp/install.sh.sha256"
-        (cd "$tmp" && sha256sum -c install.sh.sha256)
+        url=https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url" -o "$tmp/install.sh"
         base=$(CDPATH= cd -- "$root/../.." && pwd -P)
         [ -f "$base/.owner" ] || { printf 'Update requires an installed suite\n' >&2; exit 1; }
-        set --
+        set -- --user
         [ -z "$desktop_option" ] || set -- "$@" "$desktop_option"
         [ -z "$memory_option" ] || set -- "$@" "$memory_option"
-        # Leave the old launcher before collection; the verified installer keeps
+        # Leave the old launcher before collection; the installer keeps
         # its input fd while the downloaded temporary directory is removed.
         exec 3<"$tmp/install.sh"
         rm -rf -- "$tmp"
@@ -294,7 +307,8 @@ case "$cmd" in
         XDG_DATA_HOME=$(dirname -- "$base") OMZTTY_BIN_DIR=$(cat "$base/.bin-dir") exec sh /proc/self/fd/3 "$@" ;;
     uninstall)
         if [ -f "$root/PACKAGE_MANAGER" ]; then
-            printf 'This installation is managed by pacman.\nRemove with: sudo pacman -R oh-my-ztty-bin\n' >&2
+            package=$(sed -n '2p' "$root/PACKAGE_MANAGER")
+            printf 'This installation is managed by pacman.\nRemove with: sudo pacman -R %s\n' "${package:-oh-my-ztty-bin}" >&2
             exit 2
         fi
         [ "$#" -eq 0 ] || { printf 'usage: omztty uninstall\n' >&2; exit 2; }

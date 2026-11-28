@@ -8,28 +8,28 @@
 
 ## 安装
 
-### 用户级发行包
+### Linux 安装器
 
 图形终端 `ztty` 由系统包管理器安装和更新。先下载并查看套件安装脚本，再执行。
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
-~/.local/bin/omztty shell
+omztty shell
 ```
 
-支持 Linux x86_64、ARM64。系统需提供 zsh 5.9+；图形终端使用 X11/XWayland，正式构建在 Ubuntu 24.04 验证。安装包包含七个 Project Z 组件的运行程序或原生配置，终端套件按用户安装，默认通过 sudo 将 zmem 安装为系统内存管理器。使用 `--no-memory-manager` 可跳过系统设置；重复安装会记住该选择，无需在安装时配置 Rust 或 Python。使用编辑器配置需要另行安装 Neovim 0.11+；日常运行和配置部署也不需要 Rust 或 Python。
+支持 Linux x86_64 和 ARM64。Arch Linux 默认走系统包管理器。其他 Linux 发行版从套件和组件仓库的当前分支构建。只想装到当前账号并跳过系统内存管理设置时，运行 `sh install.sh --user --no-memory-manager`。构建依赖见[安装说明](docs/installation.md)。
 
 ### Arch Linux（AUR）
 
-通过 AUR 助手安装 [oh-my-ztty-bin](https://aur.archlinux.org/packages/oh-my-ztty-bin)：
+通过 AUR 助手安装 [oh-my-ztty-git](https://aur.archlinux.org/packages/oh-my-ztty-git)：
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 ```
 
-系统软件包通过 AUR 助手更新，配置采用仍需执行下方命令。卸载软件包前，先运行 `omztty config remove` 恢复原配置，再通过包管理器移除软件包。未使用 AUR 助手时，可按[安装说明](docs/installation.md#arch-linux-aur)使用 `makepkg` 安装。
+从 `oh-my-ztty-bin` 迁移时，同意替换旧包即可。之后用 `omztty update` 更新套件，或用 `yay -Syu --devel` 把滚动包纳入系统更新。配置仍按以下命令显式采用。卸载软件包前，先运行 `omztty config remove` 恢复原配置，再通过包管理器移除软件包。未使用 AUR 助手时，可按[安装说明](docs/installation.md#arch-linux-aur)使用 `makepkg` 安装。
 
 ## 七个独立项目
 
@@ -43,7 +43,7 @@ omztty doctor
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | 按需把工作区接入 AI 的 MCP 工具 |
 | [zmem](https://github.com/LIghtJUNction/zmem) | 默认系统内存与 Swap 管理器，提供压力观测、后台任务约束和自适应交换空间 |
 
-开发时同步各组件默认分支的最新源码，Git 子模块与 `dependencies.lock.json` 共同记录本次构建选用的提交。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
+滚动安装和更新直接取各组件当前分支，`BUILD.json` 记录本次构建选用的提交。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
 
 ## 默认内存管理
 

@@ -159,7 +159,7 @@ if [ "$action" = refresh ]; then
         validate_baseline "$profile/.baseline" "$previous"
         stored_baseline=1
     fi
-    if [ "$previous" = "$version" ]; then
+    if [ "$previous" = "$version" ] && [ ! -f "$root/ROLLING" ]; then
         printf 'Profile baseline is already suite %s.\n' "$version"
         exit 0
     fi
@@ -181,9 +181,10 @@ if [ "$action" = refresh ]; then
     (cd "$root" && sha256sum --quiet -c MANIFEST.sha256) ||
       die "release defaults were modified: $root"
     stage=$(mktemp -d "$config/oh-my-ztty/.refresh.XXXXXXXX")
+    refresh_committed=0
     cleanup_refresh() {
         # Keep the recorded version and baseline paired if publication fails.
-        if [ "$(cat "$profile/.suite-version" 2>/dev/null)" != "$version" ]; then
+        if [ "$refresh_committed" -eq 0 ]; then
             if [ -d "$stage/previous-baseline" ]; then
                 if [ -d "$profile/.baseline" ]; then
                     mv -T -- "$profile/.baseline" "$stage/uncommitted-baseline" || return
@@ -205,6 +206,10 @@ if [ "$action" = refresh ]; then
     fi
     prepare_profile "$root" "$stage/new"
     save_baseline "$stage/new" "$stage/baseline"
+    if [ "$previous" = "$version" ] && diff -qr "$stage/old" "$stage/baseline" >/dev/null; then
+        printf 'Profile defaults are already current.\n'
+        exit 0
+    fi
     (cd "$stage/old" && find files -type f -print | LC_ALL=C sort) > "$stage/old-files"
     (cd "$stage/new" && find files -type f -print | LC_ALL=C sort) > "$stage/new-files"
     cmp -s "$stage/old-files" "$stage/new-files" &&
@@ -255,6 +260,7 @@ if [ "$action" = refresh ]; then
     fi
     mv -T -- "$stage/baseline" "$profile/.baseline"
     mv -Tf -- "$stage/version" "$profile/.suite-version"
+    refresh_committed=1
     printf 'Refreshed defaults from %s to %s: %s updated, %s preserved.\n' "$previous" "$version" "$updated" "$preserved"
     printf 'Existing mappings, deployment backups and personal additions were preserved.\n'
     exit 0

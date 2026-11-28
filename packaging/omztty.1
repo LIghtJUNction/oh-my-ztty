@@ -171,9 +171,10 @@ Restore the previous memory-manager configuration using the installed system zme
 Check system and bundled components, including zmem service state, without starting services.
 .TP
 .B update [\-\-desktop | \-\-no-desktop] [\-\-memory-manager | \-\-no-memory-manager] [\-\-with-config]
-Install the latest published per-user release, verifying its checksum.
+Rebuild the rolling system package on Arch Linux, or build current upstream
+sources for a per-user installation.
 \-\-with-config also pulls the configured profile repository.
-The saved desktop entry choice is preserved unless explicitly changed.
+For per-user installations, the saved desktop entry choice is preserved unless explicitly changed.
 \-\-desktop enables the managed entry; \-\-no-desktop removes only a link
 that still points to this suite. Foreign files and links are preserved.
 The preference is saved only after installation succeeds.

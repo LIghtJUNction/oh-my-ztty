@@ -2,58 +2,56 @@
 
 The release bundle includes zshard, zrc, zdot, zfetch, ssmcp and zmem. The graphical terminal uses the separately installed ztty package. Installation and existing configuration commands from a release do not require Rust or Python. The optional completion manager requires Python 3.11 or newer. Install system zsh 5.9 or newer first.
 
-The suite window runs on X11 or XWayland. The pinned ztty 0.5.2 executable links X11, Xrender, Xft, Fontconfig, Wayland, xkbcommon, FreeType, HarfBuzz, EGL and GLES. These runtime libraries are required even when you select the X11 backend.
-
-ztty 0.5.2 and ssmcp 0.10.20 require glibc 2.34 or newer and libgcc on both architectures. zdot is static. The release workflow targets Ubuntu 24.04 for validation.
+The system ztty package supplies the terminal and its graphics library dependencies. A rolling source build requires Git, Cargo, Python 3.11 or newer, a C toolchain, pkg-config and the OpenSSL development headers. The published archive workflow targets Ubuntu 24.04.
 
 Using the editor profile requires Neovim 0.11 or newer, installed separately. The configuration commands do not install applications or language servers.
 
 On Ubuntu 24.04, install the system dependencies with:
 
 ```sh
-sudo apt-get install zsh git curl libx11-6 libxrender1 libxft2 libfontconfig1 \
+sudo apt-get install build-essential pkg-config libssl-dev python3 zsh git curl libx11-6 libxrender1 libxft2 libfontconfig1 \
   libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 \
   libfreetype6 libharfbuzz0b libegl1 libgles2 libgcc-s1
 ```
 
 ## Arch Linux (AUR)
 
-Install the [oh-my-ztty-bin package](https://aur.archlinux.org/packages/oh-my-ztty-bin) with an AUR helper:
+Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 ```
 
 With Git and Arch's `base-devel` tools installed, you can also build the package directly:
 
 ```sh
-git clone https://aur.archlinux.org/oh-my-ztty-bin.git
-cd oh-my-ztty-bin
+git clone https://aur.archlinux.org/oh-my-ztty-git.git
+cd oh-my-ztty-git
 makepkg -si
 ```
 
-This package uses prebuilt release binaries. Runtime and existing configuration commands need no Rust or Python. Use Python 3.11 or newer for `omztty completion`. Use your AUR helper to upgrade it; the system package manager owns installed files. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
+This package builds the current suite and component branches and depends on the system `ztty` package without a version constraint. Accept replacement if pacman finds an installed `oh-my-ztty-bin`. Run `omztty update` to rebuild, or use `yay -Syu --devel` for regular system updates. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
 
 Restore adopted configurations before removing the package:
 
 ```sh
 omztty config remove
-sudo pacman -R oh-my-ztty-bin
+sudo pacman -R oh-my-ztty-git
 ```
 
-## Install a release
+## Install per user
 
 The installer manages a per-user terminal suite and, by default, its independent system memory service.
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
-sh install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
+sh install.sh --user
 ~/.local/bin/omztty doctor
 ~/.local/bin/omztty shell
 ```
 
-Read the downloaded script before executing it. It downloads the bundle for your Linux architecture, checks its SHA-256 and content manifest, and installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`. Linux x86_64 and aarch64 are supported.
+Read the downloaded script before executing it. It builds the current suite and component sources for your Linux architecture, checks the bundle and its content manifest, and installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`. Linux x86_64 and aarch64 are supported.
 
 The default command directory is `~/.local/bin`. Use `--bin-dir /absolute/path` to select another directory. Add your command directory to PATH if it is not already there.
 
@@ -160,7 +158,7 @@ For a per-user installation:
 omztty update
 ```
 
-If you adopted a home profile, run `omztty config refresh` after updating to receive changes to unmodified defaults. Upgrade the AUR package through your AUR helper.
+If you adopted a home profile, run `omztty config refresh` after updating to receive changes to unmodified defaults. On Arch, `omztty update` uses the rolling system package.
 
 To change the desktop entry choice during an update:
 

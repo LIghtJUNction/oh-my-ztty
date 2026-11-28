@@ -11,14 +11,14 @@ The current suite release is **0.2.17** once its Linux x86_64 and ARM64 bundles 
 Install zsh 5.9 or newer and the [required system libraries](installation.md#requirements), then download and run the per-user installer:
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
 ~/.local/bin/omztty shell
 ```
 
 This opens the configured shell in your current terminal. Type `exit` to return to your previous session. Run `~/.local/bin/omztty terminal` to open a new ztty window.
 
-The installer keeps the terminal runtime in your account's data directory and enables zmem as the system memory manager using sudo. Use `--no-memory-manager` when system setup is not needed. Your login shell stays as it is; adopting application configuration is a separate step. The [installation guide](installation.md) covers dependencies, offline installation and the [Arch Linux package](installation.md#arch-linux-aur).
+The installer uses the system package on Arch Linux. On other distributions it builds from the current upstream branches and installs into your account. Use `--user --no-memory-manager` for a user-only build. Your login shell stays as it is; adopting application configuration is a separate step. The [installation guide](installation.md) covers dependencies, offline installation and the [Arch Linux package](installation.md#arch-linux-aur).
 
 ## What you can use
 

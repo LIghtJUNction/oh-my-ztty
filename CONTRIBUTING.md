@@ -57,15 +57,15 @@ Use `workspace.py status --json` when an agent or script needs machine-readable 
 ## Build and verify the bundle
 
 ```sh
-python3 scripts/build_bundle.py
+make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-The build verifies all seven source checkouts and every nested submodule against their recorded commits. It rejects uninitialized submodules and uncommitted files even when nested Git ignore settings hide them from the parent repository. It then compiles ztty, ssmcp, zdot, zfetch and zmem with `cargo build --locked --release`. ztty enables its Wayland feature; ssmcp's JavaScript helper and all component licenses come from the same source checkouts. The build records source commits, default branches and the lock's synchronization time in `BUILD.json`.
+`make bundle` resolves the current defaults of all component repositories in a disposable directory and records their commits in `BUILD.json`. The Arch recipe supplies equivalent VCS checkouts directly from makepkg. Both compile ssmcp, zdot, zfetch and zmem using each project's own Cargo lockfile. Run `python3 scripts/build_bundle.py` to build the checkout's recorded inputs for a tagged release.
 
-Cargo uses the existing user configuration and `CARGO_TARGET_DIR`, including a shared target directory when configured. Native builds reuse Cargo's normal release outputs. `--arch aarch64` or `--arch x86_64` selects the bundle architecture; a different host architecture requires the corresponding Rust target, linker and system libraries. Each executable's ELF architecture is checked before packaging.
+Cargo uses the existing user configuration and `CARGO_TARGET_DIR`, including a shared target directory when configured. Native builds reuse Cargo's normal release outputs. The snapshot builder accepts `--arch aarch64` or `--arch x86_64`; a different host architecture requires the corresponding Rust target and linker. Each executable's ELF architecture is checked before packaging.
 
-Source compilation needs the development packages listed in [the release workflow](.github/workflows/release.yml), including X11, Fontconfig, FreeType, HarfBuzz, EGL/GLES, Wayland and xkbcommon. The build uses the recorded source lock; run `workspace.py sync` when selecting newer inputs. Run the smoke and graphical checks on the assembled archive before a formal release.
+The system package supplies ztty. The [release workflow](.github/workflows/release.yml) also builds ztty separately for graphical acceptance. Run smoke and graphical checks on the assembled archive before a formal release.
 
 ## Bump and publish
 

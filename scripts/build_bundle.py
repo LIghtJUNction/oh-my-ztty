@@ -77,7 +77,7 @@ def verify_sources(lock):
     return sources
 
 def build_component(name, arch):
-    source = ROOT / "components" / name
+    source = (ROOT / "components" / name).resolve()
     manifest = source / "Cargo.toml"
     command = ["cargo", "build", "--locked", "--release", "--bin", name,
                "--manifest-path", str(manifest),
@@ -141,8 +141,12 @@ def main(argv=None):
         stage.mkdir()
         for path in ["install.sh", "uninstall.sh", "LICENSE", "VERSION", "dependencies.lock.json", "bin/omztty", "bin/omztty-config", "bin/omztty-manage", "bin/omztty-setup", "bin/omztty-sync", "bin/omztty-completion", "bin/zshard"]:
             copy(ROOT / path, stage / path)
+        if (ROOT / "ROLLING").is_file():
+            copy(ROOT / "ROLLING", stage / "ROLLING")
         for folder in ["config", "packaging"]:
             for source in sorted((ROOT / folder).rglob("*")):
+                if source.is_relative_to(ROOT / "packaging/aur"):
+                    continue
                 if source.is_file():
                     copy(source, stage / source.relative_to(ROOT))
         tracked_component("zshard", stage / "components/zshard")
@@ -169,6 +173,8 @@ def main(argv=None):
                     "source_commits": sources, "sources_updated_at": lock["updated_at"],
                     "source_branches": {name: lock["components"][name]["branch"]
                                         for name in COMPONENTS}}
+        if (stage / "ROLLING").is_file():
+            metadata["suite_commit"] = (stage / "ROLLING").read_text().strip()
         (stage / "BUILD.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
         manifest = []
         for path in sorted(stage.rglob("*")):
