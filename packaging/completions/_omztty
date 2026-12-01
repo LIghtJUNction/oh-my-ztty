@@ -28,6 +28,7 @@ _omztty_config() {
     )
     if (( CURRENT == 2 )); then _describe 'configuration action' actions; return; fi
     case $words[2] in
+        init) _arguments '1:action:(init)' '--ink[Initialize from the Ink preset]' ;;
         plan) _arguments '1:action:(plan)' '--json[Emit machine-readable output]' ;;
         apply) _arguments '1:action:(apply)' '--backup[Preserve conflicting files]' ;;
         sync) _arguments '1:action:(sync)' '2:operation:(status pull push init history restore)' ;;
@@ -144,7 +145,10 @@ _omztty() {
             if (( $+_comps[ztty] )); then _normal
             else _omztty_terminal
             fi ;;
-        dot|zdot)
+        dot)
+            local _omztty_dot_generations=1
+            _omztty_zdot ;;
+        zdot)
             words[1]=zdot
             service=zdot
             if (( $+_comps[zdot] )); then _normal

@@ -76,6 +76,17 @@ class ShellManagement(unittest.TestCase):
         self.git("add", "--", ".omztty-profile", "shell")
         self.git("-c", "commit.gpgsign=false", "commit", "-qm", "Initial profile")
 
+    def test_local_setup_initializes_shell_without_application_defaults(self):
+        (self.profile / ".omztty-profile").unlink()
+        self.profile.rmdir()
+        self.cli("setup", "--local")
+        self.cli("env", "set", "OMZTEST_VALUE", "hello", "--shared")
+        self.assertIn("OMZTEST_VALUE\thello", (self.shared / "env.tsv").read_text())
+        self.assertTrue((self.shared / "rc.d").is_dir())
+        self.assertEqual(list((self.profile / "files").iterdir()), [])
+        self.assertFalse((self.profile / ".baseline").exists())
+        self.assertFalse((self.home / ".zshrc").exists())
+
     def test_git_mode_records_shared_changes_without_file_backups(self):
         self.enable_git()
         self.cli("env", "set", "OMZTEST_VALUE", "first", "--shared")

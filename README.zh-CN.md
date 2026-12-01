@@ -100,20 +100,20 @@ GitHub 引导需要 `gh auth login --hostname github.com`，Git 提交需要已�
 
 ### 应用配置
 
-先准备可编辑配置并查看部署计划，再备份已有文件、应用链接：
+`omztty config init` 创建空配置。把要管理的文件放入 `files/`，在 `profile.zdot` 声明各自的目标路径。想直接采用 Ink 预设，可以在设置 shell 前运行下面的命令。
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
 ```
 
-统一配置覆盖 zsh、ztty、Neovim、Kitty、Foot、Ghostty、tmux、fzf、bat、ripgrep 和 Git 显示设置；应用程序本身单独安装。Git 配色通过配置说明中的显式 include 启用。采用配置后重新打开终端，账户的登录 shell 记录保持原值。
+Ink 覆盖 zsh、ztty、Neovim、Kitty、Foot、Ghostty、tmux、fzf、bat、ripgrep 和 Git 显示设置。应用程序单独安装。Git 配色通过配置说明中的显式 include 启用。
 
 编辑源文件位于 `~/.config/oh-my-ztty/profile/`，个人 shell 片段放在 `profile/shell/rc.d/`，个人补全放在 `~/.config/oh-my-ztty/completions/`；已有的 `local.zsh` 仍会加载。对应 XDG 配置可改变这些位置；HOME 配置部署要求 `XDG_CONFIG_HOME` 位于 HOME 内。
 
-升级后运行 `omztty config refresh`，即可更新尚未自行修改的默认文件；个人编辑、新增文件和主动删除的文件会保留。`omztty config remove` 恢复采用配置前保存的文件。用户级安装的 `omztty uninstall` 会先恢复这个受管理的 profile；恢复失败时保留运行程序供修复。通过 `omztty dot` 部署的其他仓库独立管理。完整位置与恢复步骤见[配置说明](docs/configuration.md)。
+升级后可用 `omztty config refresh` 更新尚未自行修改的 Ink 文件。`omztty config remove` 恢复部署时备份的原件。完整位置与恢复步骤见[配置说明](docs/configuration.md)。
 
 ## 常用命令
 

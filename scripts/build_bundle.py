@@ -139,7 +139,10 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix="bundle-", dir=ROOT / ".cache") as temp:
         stage = Path(temp) / "oh-my-ztty"
         stage.mkdir()
-        for path in ["install.sh", "uninstall.sh", "LICENSE", "VERSION", "dependencies.lock.json", "bin/omztty", "bin/omztty-config", "bin/omztty-manage", "bin/omztty-setup", "bin/omztty-sync", "bin/omztty-completion", "bin/zshard"]:
+        launchers = ["omztty", "omztty-config", "omztty-dot", "omztty-manage", "omztty-setup",
+                     "omztty-sync", "omztty-completion", "zshard"]
+        for path in ["install.sh", "uninstall.sh", "LICENSE", "VERSION", "dependencies.lock.json",
+                     *("bin/" + name for name in launchers)]:
             copy(ROOT / path, stage / path)
         if (ROOT / "ROLLING").is_file():
             copy(ROOT / "ROLLING", stage / "ROLLING")
@@ -159,7 +162,7 @@ def main(argv=None):
             binary.chmod(0o755)
             check_elf(binary, args.arch)
         copy(ROOT / "components/ssmcp/src/code_mode.js", stage / "bin/code-mode.js")
-        for name in ["omztty", "omztty-config", "omztty-manage", "omztty-setup", "omztty-sync", "omztty-completion", "zshard"]:
+        for name in launchers:
             (stage / "bin" / name).chmod(0o755)
         (stage / "install.sh").chmod(0o755)
         (stage / "uninstall.sh").chmod(0o755)

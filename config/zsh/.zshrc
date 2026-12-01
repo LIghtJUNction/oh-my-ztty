@@ -45,6 +45,7 @@ if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/options.zsh" ]]; then
     source "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/options.zsh"
 fi
 source "$ZSHARD_HOME/zshard.zsh"
+source "$OMZTTY_ROOT/config/zsh/completion-style.zsh"
 if [[ ${OMZTTY_THEME:-ink} == ink && ${ZSHARD_PROMPT:-minimal} != off && -z ${ZSHARD_PROMPT_FUNCTION-} ]]; then
     source "$OMZTTY_ROOT/config/zsh/ink.zsh"
 fi

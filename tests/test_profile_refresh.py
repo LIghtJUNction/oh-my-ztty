@@ -49,7 +49,7 @@ class ProfileRefresh(unittest.TestCase):
     def initialize(self):
         f = self.fixture
         f.install(self.old)
-        f.cli("config", "init")
+        f.cli("config", "init", "--ink")
         self.profile = Path(f.env["XDG_CONFIG_HOME"]) / "oh-my-ztty/profile"
         self.files = self.profile / "files"
         self.nvim = self.files / ".config/nvim/lua/zrc"
@@ -216,7 +216,7 @@ class ProfileRefresh(unittest.TestCase):
         f = self.fixture
         runtime = f.work / "system/usr/lib/oh-my-ztty"
         shutil.copytree(f.work / "stage-0.1.0/oh-my-ztty", runtime)
-        f.run_command(["sh", runtime / "bin/omztty", "config", "init"])
+        f.run_command(["sh", runtime / "bin/omztty", "config", "init", "--ink"])
         profile = Path(f.env["XDG_CONFIG_HOME"]) / "oh-my-ztty/profile"
         context = profile / "files/.config/nvim/lua/zrc/context.lua"
         self.assertEqual(context.read_text(), "-- shipped 0.1.0\n")

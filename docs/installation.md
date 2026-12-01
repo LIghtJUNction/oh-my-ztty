@@ -1,6 +1,6 @@
 # Installation
 
-The release bundle includes zshard, zrc, zdot, zfetch, ssmcp and zmem. The graphical terminal uses the separately installed ztty package. Installation and existing configuration commands from a release do not require Rust or Python. The optional completion manager requires Python 3.11 or newer. Install system zsh 5.9 or newer first.
+The release bundle includes zshard, zrc, zdot, zfetch, ssmcp and zmem. The graphical terminal uses the separately installed ztty package. Dotfile generation commands use Python 3. The optional completion manager requires Python 3.11 or newer. Install system zsh 5.9 or newer first.
 
 The system ztty package supplies the terminal and its graphics library dependencies. A rolling source build requires Git, Cargo, Python 3.11 or newer, a C toolchain, pkg-config and the OpenSSL development headers. The published archive workflow targets Ubuntu 24.04.
 
@@ -95,13 +95,13 @@ Inside the preset shell, `zai context` produces a small context record for AI to
 ## Adopt the default workspace
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
 ```
 
-The editable profile covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Existing files are backed up before deployment when `--backup` is supplied. Git display colors use the explicit include described in [configuration](configuration.md); identity and signing remain in the user's Git configuration.
+Run `init --ink` before shell setup if you want the bundled defaults. The Ink preset covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Existing files are backed up before deployment when `--backup` is supplied. Git display colors use the explicit include described in [configuration](configuration.md).
 
 Open a new terminal after adoption. The profile lives under `${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/profile`; its journal and backups live under `${XDG_STATE_HOME:-$HOME/.local/state}/zdot/oh-my-ztty`. HOME adoption requires an absolute `XDG_CONFIG_HOME` within HOME. Roots outside HOME are refused.
 

@@ -18,7 +18,7 @@ Usage: omztty COMMAND [ARGS...]
   rc          Manage zsh snippets, startup hooks and backups
   completion  List, check or refresh local command completions
   sync        Synchronize your private configuration repository
-  dot         Run bundled zdot
+  dot         Manage dotfiles and configuration generations
   zshard      Manage shell plugins
   ztty        Run the system terminal
   ssmcp       Run the bundled SSMCP client
@@ -210,7 +210,8 @@ case "$cmd" in
     completion|completions) exec python3 -I "$root/bin/omztty-completion" "$@" ;;
     env|path|rc) exec zsh -df "$root/bin/omztty-manage" "$cmd" "$@" ;;
     setup|sync) exec zsh -df "$root/bin/omztty-$cmd" "$@" ;;
-    dot|zdot) exec "$root/bin/zdot" "$@" ;;
+    dot) exec python3 -I "$root/bin/omztty-dot" "$@" ;;
+    zdot) exec "$root/bin/zdot" "$@" ;;
     zshard) exec "$root/components/zshard/bin/zshard" "$@" ;;
     ztty) terminal_binary=$(find_system_ztty) || exit $?; suite_socket; exec "$terminal_binary" "$@" ;;
     doctor)

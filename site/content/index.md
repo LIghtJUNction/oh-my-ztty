@@ -34,10 +34,10 @@ Neovim and other applications are installed separately. The suite supplies their
 
 ## Adopt the application profile
 
-To use the included application settings, create a profile and inspect its plan before applying it:
+To use the included application settings, start a new profile with Ink before running shell setup.
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan
 omztty config apply --backup
 ```

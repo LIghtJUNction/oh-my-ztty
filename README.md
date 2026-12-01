@@ -20,6 +20,8 @@ omztty shell
 
 The installer uses the system package on Arch Linux. On other Linux distributions, it builds the suite and its components from their current upstream branches. Use `sh install.sh --user --no-memory-manager` for an explicit user-only installation. See the [installation guide](docs/installation.md) for build dependencies.
 
+The dotfile generation commands use Python 3.
+
 ### Arch Linux (AUR)
 
 Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
@@ -99,13 +101,15 @@ GitHub setup needs `gh auth login --hostname github.com`; commits need your Git 
 
 ### Application configuration
 
+Start with `omztty config init`, then place your application files in `files/` and declare their targets in `profile.zdot`. The commands below start a new profile from the bundled Ink preset.
+
 ~~~sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 ~~~
 
-One editable profile manages zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Existing configurations are backed up by zdot. After upgrading, run `omztty config refresh` to update defaults you have not changed; your edits and deliberately removed files are preserved. [Configuration and recovery](docs/configuration.md) explains the native editor, application coverage and file locations.
+Ink provides settings for zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display. After upgrading, `omztty config refresh` updates the Ink files you have left unchanged. See [configuration and recovery](docs/configuration.md) for mappings and restoration.
 
 ## Everyday commands
 

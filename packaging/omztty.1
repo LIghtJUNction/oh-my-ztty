@@ -116,8 +116,10 @@ record. With profile Git enabled, use sync restore instead.
 .TP
 .B config
 Manage the application profile through zdot. Actions include init, plan, apply,
-status, remove, refresh, audit and path. Apply accepts \-\-backup to preserve
-existing configurations. Refresh updates unchanged shipped defaults.
+status, remove, refresh, audit and path. Init creates an empty manifest by
+default. Init \-\-ink seeds a new profile with bundled settings. Apply accepts
+\-\-backup to preserve existing configurations. Refresh updates unchanged Ink
+files.
 .TP
 .B sync init
 Initialize an independent Git repository in the existing profile and record its
@@ -149,7 +151,10 @@ absent from REV is removed when explicitly selected.
 Connect the current directory using bundled ssmcp.
 .TP
 .B dot
-Run bundled zdot for independently managed deployments.
+Manage independently declared deployments. Switch snapshots and activates the
+declared files. Use generations to list snapshots, rollback to reactivate one,
+and migrate to adopt an existing zdot deployment with its originals.
+The zdot command still invokes the bundled native tool directly.
 .TP
 .B zshard
 Manage shell plugins.

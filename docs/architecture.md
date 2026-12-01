@@ -34,7 +34,7 @@ zmem has a zero-dependency Rust `no_std` policy library and a Linux adapter usin
 
 Each bundle installs to a version directory below the user's XDG data directory. A `current` link selects the active version. Launchers use the bundled executables, even when an unrelated tool with the same name is already installed.
 
-The launcher supplies a separate `ZDOTDIR` for trying the shell. To adopt the defaults, `omztty config init` creates an editable zrc profile, `plan` previews its mappings, and `apply --backup` uses zdot to deploy them into HOME. The managed default `.zshrc` then reads the same suite configuration. Account login-shell records are not changed.
+The launcher supplies a separate `ZDOTDIR` for trying the shell. `omztty config init` creates an empty profile for user-declared mappings. `init --ink` starts a new profile with the bundled defaults from zrc. `plan` previews the mappings and `apply --backup` uses zdot to deploy them into HOME.
 
 The profile and personal additions live under `${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty`. Personal completions use its `completions/` directory, outside the versioned runtime. HOME adoption supports an absolute `XDG_CONFIG_HOME` within HOME; configuration roots outside HOME are rejected. The journal and backups use `${XDG_STATE_HOME:-$HOME/.local/state}/zdot/oh-my-ztty`.
 
@@ -62,4 +62,4 @@ The default installer also enables the independent zmem system service. It copie
 
 The suite and its components have independent semantic versions. A suite release is a tested combination, recorded by its Git commit, seven gitlinks and source lock. Source synchronization and release publication are separate operations. Normal shell startup uses the installed versions.
 
-Routine checks run locally. Manual validation workflows support another environment when needed. Tag workflows produce release artifacts, and the Pages workflow publishes the static website. Release installation and the installed configuration commands do not require Rust, Python, a build system or a JavaScript application runtime.
+Routine checks run locally. Manual validation workflows support another environment when needed. Tag workflows produce release artifacts, and the Pages workflow publishes the static website. The release installer uses the bundled binaries. The independent dotfile generation commands use Python 3 and the native zdot planner.

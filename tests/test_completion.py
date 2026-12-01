@@ -169,6 +169,7 @@ class InteractiveCompletion(unittest.TestCase):
         self.assertEqual(self.complete("omztty conf"), ["omztty", "config"])
         self.assertEqual(self.report()[2], "yes", "first Tab did not reuse the audited cache")
         self.cases({
+            "omztty config init --i": "omztty config init --ink",
             "omztty config refr": "omztty config refresh",
             "omztty config sync pul": "omztty config sync pull",
             "omztty config sync pus": "omztty config sync push",
@@ -272,6 +273,9 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty terminal -e git checkout feature/补": "omztty terminal -e git checkout feature/补全",
             "omztty ai conn": "omztty ai connect",
             "omztty dot sy": "omztty dot sync",
+            "omztty dot sw": "omztty dot switch",
+            "omztty dot switch --dr": "omztty dot switch --dry-run",
+            "omztty dot migrate --fr": "omztty dot migrate --from-root",
             "omztty dot sync --root . pul": "omztty dot sync --root . pull",
             "omztty dot --root . sync pul": "omztty dot --root . sync pull",
             "omztty dot --root . plan --b": "omztty dot --root . plan --backup",

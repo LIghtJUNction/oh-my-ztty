@@ -5,7 +5,7 @@
     "ztty": {
       "repository": "https://github.com/LIghtJUNction/ztty.git",
       "branch": "main",
-      "commit": "5d3e19074c8c12bb148a6b2fa24834d4dde0927f",
+      "commit": "3aae4b91a507b899328e4475e9f7075b6ddce7fe",
       "observed_at": "2026-11-26T15:26:01+00:00"
     },
     "ssmcp": {

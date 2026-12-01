@@ -4,7 +4,7 @@ Install the independent native [zrun shell](https://github.com/LIghtJUNction/zru
 
 Install the rolling system package on Arch or build the rolling suite under your account. Both provide the same suite commands.
 
-Install ztty through your system package manager for graphical terminal sessions. The suite provides the shell framework and configuration tools. An offline release archive can be installed without a build toolchain.
+Install ztty through your system package manager for graphical terminal sessions. The suite provides the shell framework and configuration tools. An offline release archive can be installed without a build toolchain. Install Python 3 to use dotfile generations.
 
 ## Requirements
 
@@ -153,10 +153,10 @@ Once the profile has its own Git repository, shared shell changes made by these 
 
 ## Adopt the default workspace
 
-The optional profile adds the suite's zsh, terminal and editor defaults to your home configuration. Create it, inspect the planned changes, then apply it:
+Ink provides the suite's zsh, terminal and editor defaults. To use Ink, initialize a new profile before running shell setup, then inspect and apply it.
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
