@@ -84,6 +84,7 @@ class MemoryCommands(unittest.TestCase):
         shard = self.root / "components/zshard"
         shard.mkdir(parents=True)
         (shard / "zshard.zsh").touch()
+        self.env["OMZTTY_ZTTY"] = str(self.bin / "ztty")
         result = self.command("doctor")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("zmem service requires Linux with systemd", result.stdout)
