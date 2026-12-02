@@ -72,7 +72,7 @@ def main():
         # Exercise adoption with the actual no_std binary, including conflict recovery.
         original = "print -r -- ORIGINAL_SHELL_CONFIG\\n"
         (home / ".zshrc").write_text(original)
-        run(cli, "config", "init")
+        run(cli, "config", "init", "--ink")
         profile = home / ".config/oh-my-ztty/profile"
         manifest = (profile / "profile.zdot").read_bytes()
         run(cli, "config", "init")
@@ -99,7 +99,7 @@ def main():
         assert not (home / ".zshrc").is_symlink()
         assert (home / ".zshrc").read_text() == original
         env["XDG_CONFIG_HOME"] = str(home / "custom-config")
-        run(cli, "config", "init")
+        run(cli, "config", "init", "--ink")
         run(cli, "config", "apply", "--backup")
         assert (home / "custom-config/nvim").is_symlink()
         assert (home / "custom-config/ztty").is_symlink()
