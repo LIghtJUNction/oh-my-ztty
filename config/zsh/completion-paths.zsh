@@ -25,5 +25,9 @@ _omztty_managed_completions() {
     return 0
 }
 _omztty_managed_completions
-fpath=("${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/completions" ${REPLY:+"$REPLY"} "$OMZTTY_ROOT/packaging/completions" "${fpath[@]}")
+if [[ -f "$OMZTTY_ROOT/SYSTEM_TOOLS" ]]; then
+    fpath=("${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/completions" ${REPLY:+"$REPLY"} "${fpath[@]}" "$OMZTTY_ROOT/packaging/completions")
+else
+    fpath=("${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/completions" ${REPLY:+"$REPLY"} "$OMZTTY_ROOT/packaging/completions" "${fpath[@]}")
+fi
 unfunction _omztty_managed_completions
