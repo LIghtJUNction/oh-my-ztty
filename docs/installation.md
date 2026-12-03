@@ -21,7 +21,7 @@ cd oh-my-ztty/packaging/aur/oh-my-ztty-git
 makepkg -si
 ```
 
-The package builds from the suite’s current branch and depends on the system `ztty` package. Accept replacement if pacman finds an installed `oh-my-ztty-bin`. Run `omztty update` to rebuild, or use `yay -Syu --devel` for regular system updates. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
+The package installs the launcher as `/usr/bin/omztty` and uses the system `ztty` package. Pacman removes the old private `/usr/lib/oh-my-ztty/bin` on upgrade. Accept replacement if pacman finds an installed `oh-my-ztty-bin`. Run `omztty update` to rebuild, or use `yay -Syu --devel` for regular system updates. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
 
 Restore adopted configurations before removing the package:
 

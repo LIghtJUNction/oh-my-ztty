@@ -10,7 +10,8 @@ else
 fi
 typeset -g ZSHARD_SHELL_INTEGRATION=1
 typeset -gU path
-path=("$OMZTTY_ROOT/bin" "$HOME/.local/bin" "${path[@]}")
+path=("$HOME/.local/bin" "${path[@]}")
+[[ ! -d "$OMZTTY_ROOT/bin" ]] || path=("$OMZTTY_ROOT/bin" "${path[@]}")
 [[ ! -r "$OMZTTY_ROOT/config/zsh/settings.zsh" ]] || source "$OMZTTY_ROOT/config/zsh/settings.zsh" --env
 typeset -g ZSHARD_CACHE_DIR=${ZSHARD_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/${OMZTTY_ROOT:t}}
 typeset -g HISTFILE=${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-ztty/history

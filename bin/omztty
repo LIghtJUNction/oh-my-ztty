@@ -3,7 +3,13 @@ set -eu
 self=$(readlink -f -- "$0")
 root=${self%/*}
 root=${root%/*}
-export OMZTTY_ROOT="$root"
+if [ -f "$root/share/oh-my-ztty/PACKAGE_MANAGER" ]; then
+    helpers="$root/lib/oh-my-ztty"
+    root="$root/share/oh-my-ztty"
+else
+    helpers="$root/bin"
+fi
+export OMZTTY_ROOT="$root" OMZTTY_LIBEXEC="$helpers" OMZTTY_LAUNCHER="$self"
 usage() {
     cat <<'EOF'
 oh-my-ztty — a lean terminal workspace
@@ -166,7 +172,7 @@ preset_zsh() {
 }
 case "$cmd" in
     shell|terminal)
-        export PATH="$root/bin:$PATH"
+        export PATH="${self%/*}:$PATH"
         selected=${OMZTTY_SHELL:-zrun}
         if [ "${1:-}" = --zsh ]; then selected=zsh; shift; fi
         if [ "$cmd" = terminal ]; then
@@ -183,7 +189,7 @@ case "$cmd" in
                 set -- "$@" -e "$native" ;;
             zsh)
                 if [ "$cmd" = shell ]; then preset_zsh "$@"; fi
-                set -- "$@" -e "$root/bin/omztty" shell --zsh ;;
+                set -- "$@" -e "$self" shell --zsh ;;
             *) printf 'omztty: OMZTTY_SHELL must be zrun or zsh\n' >&2; exit 2 ;;
         esac
         exec "$terminal_binary" --config "$root/config/ztty/config" "$@" ;;
@@ -200,7 +206,7 @@ case "$cmd" in
                     exec "$root/components/zshard/bin/zshard" ai context "$@"
                 fi
                 run_component zshard ai context "$@" ;;
-            ask) exec "$root/bin/omztty" shell --zsh -i -c 'zai ask "$@"' omztty-ai "$@" ;;
+            ask) exec "$self" shell --zsh -i -c 'zai ask "$@"' omztty-ai "$@" ;;
             connect) run_component ssmcp "$@" ;;
             propose) printf 'Open omztty shell --zsh, then use: zai propose "command"\nThe proposal is placed in the editable buffer for review.\n'; exit 2 ;;
             help|-h|--help) printf 'Usage: omztty ai context | connect [ssmcp options] | ask TEXT\nContext is local JSON; connect starts ssmcp explicitly.\n' ;;
@@ -234,11 +240,11 @@ case "$cmd" in
                 run_component zmem "$action" "$@" ;;
         esac ;;
     ssmcp) run_component ssmcp "$@" ;;
-    config) exec sh "$root/bin/omztty-config" "$@" ;;
-    completion|completions) exec python3 -I "$root/bin/omztty-completion" "$@" ;;
-    env|path|rc) exec zsh -df "$root/bin/omztty-manage" "$cmd" "$@" ;;
-    setup|sync) exec zsh -df "$root/bin/omztty-$cmd" "$@" ;;
-    dot) exec python3 -I "$root/bin/omztty-dot" "$@" ;;
+    config) exec sh "$helpers/omztty-config" "$@" ;;
+    completion|completions) exec python3 -I "$helpers/omztty-completion" "$@" ;;
+    env|path|rc) exec zsh -df "$helpers/omztty-manage" "$cmd" "$@" ;;
+    setup|sync) exec zsh -df "$helpers/omztty-$cmd" "$@" ;;
+    dot) exec python3 -I "$helpers/omztty-dot" "$@" ;;
     zdot) run_component zdot "$@" ;;
     zshard)
         if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/components/zshard/bin/zshard" ]; then
@@ -332,16 +338,18 @@ case "$cmd" in
             [ "$with_config" -eq 0 ] && [ -z "$desktop_option" ] && [ -z "$memory_option" ] || {
                 printf '%s\n' '--config-only cannot be combined with suite update options' >&2; exit 2;
             }
-            exec zsh -df "$root/bin/omztty-sync" pull
+            exec zsh -df "$helpers/omztty-sync" pull
         fi
         # Reject local config conflicts before updating the suite.
-        if [ "$with_config" -eq 1 ]; then zsh -df "$root/bin/omztty-sync" pull; fi
+        if [ "$with_config" -eq 1 ]; then zsh -df "$helpers/omztty-sync" pull; fi
         if [ -f "$root/PACKAGE_MANAGER" ]; then
             [ -z "$desktop_option$memory_option" ] || {
                 printf 'Desktop and memory setup options require a per-user installation.\n' >&2
                 exit 2
             }
-            exec sh "$root/install.sh" --system
+            installer="$helpers/install.sh"
+            if [ ! -f "$installer" ]; then installer="$root/install.sh"; fi
+            exec sh "$installer" --system
         fi
         tmp=$(mktemp -d "${TMPDIR:-/tmp}/oh-my-ztty-update.XXXXXXXX")
         trap 'rm -rf -- "$tmp"' EXIT

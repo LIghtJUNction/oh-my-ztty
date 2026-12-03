@@ -61,7 +61,7 @@ make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-`make bundle` packages the current suite scripts and records the suite commit in `BUILD.json`. The Arch recipe stages those same files under `/usr/share/oh-my-ztty`. The build needs neither component source trees nor native compilation. The release builder accepts `--arch aarch64` or `--arch x86_64` to retain the installer’s archive naming.
+`make bundle` packages the current suite scripts and records the suite commit in `BUILD.json`. The Arch recipe installs `omztty` in `/usr/bin`, its private helpers in `/usr/lib/oh-my-ztty`, and presets in `/usr/share/oh-my-ztty`. The build needs neither component source trees nor native compilation. The release builder accepts `--arch aarch64` or `--arch x86_64` to retain the installer’s archive naming.
 
 The system package supplies ztty. The [release workflow](.github/workflows/release.yml) also builds ztty separately for graphical acceptance. Run smoke and graphical checks on the assembled archive before a formal release.
 

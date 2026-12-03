@@ -31,10 +31,21 @@ class BundleTests(unittest.TestCase):
 
     def test_packager_can_stage_an_architecture_independent_file_tree(self):
         with tempfile.TemporaryDirectory() as directory:
-            stage = Path(directory) / "usr/share/oh-my-ztty"
-            subprocess.run([sys.executable, SCRIPT, "--stage", stage, "--arch", "any"], check=True)
-            self.assertEqual((stage / "PLATFORM").read_text(), "linux-any\n")
-            subprocess.run(["sha256sum", "--quiet", "-c", "MANIFEST.sha256"], cwd=stage, check=True)
-            self.assertFalse((stage / "components").exists())
-            self.assertEqual({path.name for path in (stage / "bin").iterdir()},
-                             {path.name for path in (ROOT / "bin").glob("omztty*")})
+            prefix = Path(directory) / "usr"
+            subprocess.run([sys.executable, SCRIPT, "--stage", prefix, "--arch", "any"], check=True)
+            assets = prefix / "share/oh-my-ztty"
+            self.assertEqual((assets / "PLATFORM").read_text(), "linux-any\n")
+            self.assertFalse((assets / "components").exists())
+            self.assertTrue((assets / "config/zsh/.zshrc").is_file())
+            self.assertFalse((assets / "bin").exists())
+            (assets / "PACKAGE_MANAGER").write_text("pacman\noh-my-ztty-git\n")
+            launcher = prefix / "bin/omztty"
+            self.assertTrue(launcher.is_file())
+            self.assertFalse(launcher.is_symlink())
+            self.assertEqual(list(launcher.parent.iterdir()), [launcher])
+            self.assertEqual({path.name for path in (prefix / "lib/oh-my-ztty").iterdir()},
+                             {"install.sh"} | {path.name for path in (ROOT / "bin").glob("omztty-*")})
+            version = subprocess.check_output([launcher, "--version"], text=True)
+            self.assertEqual(version, f"oh-my-ztty {(ROOT / 'VERSION').read_text().strip()}\n")
+            completion = subprocess.check_output([launcher, "completion", "list", "--json"], text=True)
+            self.assertEqual(json.loads(completion)["root"], str(assets))

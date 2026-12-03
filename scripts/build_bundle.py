@@ -25,15 +25,22 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def stage_suite(stage, arch, rolling=False):
+def stage_suite(stage, arch, rolling=False, prefix=None):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     stage.mkdir(parents=True, exist_ok=True)
-    (stage / "bin").mkdir()
+    commands = prefix / "bin" if prefix else stage / "bin"
+    helpers = prefix / "lib/oh-my-ztty" if prefix else commands
+    commands.mkdir(parents=True, exist_ok=True)
+    helpers.mkdir(parents=True, exist_ok=True)
     for name in LAUNCHERS:
-        shutil.copy2(ROOT / "bin" / name, stage / "bin" / name)
-        (stage / "bin" / name).chmod(0o755)
-    for name in ("install.sh", "uninstall.sh", "LICENSE", "VERSION"):
+        destination = (commands if name == "omztty" else helpers) / name
+        shutil.copy2(ROOT / "bin" / name, destination)
+        destination.chmod(0o755)
+    for name in ("LICENSE", "VERSION"):
         shutil.copy2(ROOT / name, stage / name)
+    shutil.copy2(ROOT / "install.sh", helpers / "install.sh" if prefix else stage / "install.sh")
+    if not prefix:
+        shutil.copy2(ROOT / "uninstall.sh", stage / "uninstall.sh")
     shutil.copytree(ROOT / "config", stage / "config", ignore=shutil.ignore_patterns("zmem"))
     shutil.copytree(ROOT / "packaging", stage / "packaging", ignore=shutil.ignore_patterns("aur"))
     version = (stage / "VERSION").read_text().strip()
@@ -44,9 +51,10 @@ def stage_suite(stage, arch, rolling=False):
     metadata = {"schema": 3, "suite_version": version, "platform": f"linux-{arch}",
                 "suite_commit": revision}
     (stage / "BUILD.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
-    manifest = [f"{digest(path)}  {path.relative_to(stage).as_posix()}"
-                for path in sorted(stage.rglob("*")) if path.is_file()]
-    (stage / "MANIFEST.sha256").write_text("\n".join(manifest) + "\n")
+    if not prefix:
+        manifest = [f"{digest(path)}  {path.relative_to(stage).as_posix()}"
+                    for path in sorted(stage.rglob("*")) if path.is_file()]
+        (stage / "MANIFEST.sha256").write_text("\n".join(manifest) + "\n")
     return version, revision
 
 
@@ -54,11 +62,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=ARCHES, default=platform.machine())
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
-    parser.add_argument("--stage", type=Path, help="install a file tree instead of creating an archive")
+    parser.add_argument("--stage", type=Path, help="stage a system installation under this prefix")
     parser.add_argument("--rolling", action="store_true")
     args = parser.parse_args(argv)
     if args.stage:
-        stage_suite(args.stage, args.arch, args.rolling)
+        stage_suite(args.stage / "share/oh-my-ztty", args.arch, args.rolling, prefix=args.stage)
         return
     if args.arch == "any":
         parser.error("--arch any requires --stage")

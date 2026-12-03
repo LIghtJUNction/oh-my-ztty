@@ -22,7 +22,7 @@ cd oh-my-ztty/packaging/aur/oh-my-ztty-git
 makepkg -si
 ```
 
-Pacman owns the launcher and presets under `/usr/share/oh-my-ztty` and replaces the old `/usr/lib/oh-my-ztty` runtime on upgrade. Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Update directly with `omztty update` or include development packages in regular updates:
+Pacman owns the launcher at `/usr/bin/omztty` and presets under `/usr/share/oh-my-ztty`. Upgrading removes the old private `/usr/lib/oh-my-ztty/bin`. Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Update directly with `omztty update` or include development packages in regular updates:
 
 ```sh
 yay -Syu --devel

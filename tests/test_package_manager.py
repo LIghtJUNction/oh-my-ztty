@@ -19,7 +19,8 @@ class PackagedInstallationTests(unittest.TestCase):
         self.package = self.runtime(self.base / "usr/share/oh-my-ztty", "package")
         self.commands = self.base / "usr/bin"
         self.commands.mkdir(parents=True)
-        (self.commands / "omztty").symlink_to(self.package / "bin/omztty")
+        shutil.copy2(ROOT / "bin/omztty", self.commands / "omztty")
+        (self.base / "usr/lib/oh-my-ztty").mkdir(parents=True)
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(("OMZTTY_", "ZSHARD_", "XDG_", "ZDOTDIR"))}
         self.env.update(HOME=str(self.home),
@@ -32,7 +33,7 @@ class PackagedInstallationTests(unittest.TestCase):
             target.write_text("#!/bin/sh\ntouch \"$ACTION_SENTINEL\"\nexit 99\n")
             target.chmod(0o755)
         self.env["ACTION_SENTINEL"] = str(sentinel)
-        shutil.copy2(ROOT / "install.sh", self.package / "install.sh")
+        shutil.copy2(ROOT / "install.sh", self.base / "usr/lib/oh-my-ztty/install.sh")
         (self.commands / "pacman").symlink_to("/bin/true")
         (self.commands / "yay").symlink_to("/bin/false")
         git = self.commands / "git"

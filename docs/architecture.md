@@ -32,7 +32,7 @@ zmem has a zero-dependency Rust `no_std` policy library and a Linux adapter usin
 
 ## Installation
 
-Arch installs the package under `/usr/share/oh-my-ztty` and exposes `/usr/bin/omztty`. A per-user install keeps a version below the XDG data directory and selects it with a `current` link. Launchers use independently installed commands.
+Arch installs the launcher directly as `/usr/bin/omztty`. It keeps private helper scripts in `/usr/lib/oh-my-ztty` and presets and completions in `/usr/share/oh-my-ztty`. A per-user install keeps a version below the XDG data directory and selects it with a `current` link. Launchers use independently installed commands.
 
 The launcher supplies a separate `ZDOTDIR` for trying the shell. `omztty config init` creates an empty profile for user-declared mappings. `init --ink` starts a new profile with the independently installed defaults from zrc. `plan` previews the mappings and `apply --backup` uses zdot to deploy them into HOME.
 
