@@ -1,7 +1,7 @@
 #!/bin/sh
 # Per-user installer for the suite scripts and configuration.
 set -eu
-VERSION=0.2.20
+VERSION=0.2.21
 die() { printf 'oh-my-ztty: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
