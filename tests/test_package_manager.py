@@ -60,6 +60,16 @@ class PackagedInstallationTests(unittest.TestCase):
         self.assertEqual(self.sentinel.read_text(), "-si\noh-my-ztty-git\n")
         self.assertFalse((self.home / ".local/share/oh-my-ztty").exists())
 
+    def test_default_installer_uses_installed_system_package_despite_legacy_user_state(self):
+        legacy = self.home / ".local/share/oh-my-ztty"
+        legacy.mkdir(parents=True)
+        (legacy / ".owner").write_text("oh-my-ztty-v1\n")
+        result = subprocess.run(["sh", str(ROOT / "install.sh")], env=self.env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.sentinel.read_text(), "-si\noh-my-ztty-git\n")
+        self.assertFalse((legacy / "releases").exists())
+
     def test_packaged_uninstall_leaves_removal_to_pacman(self):
         result = subprocess.run([str(self.commands / "omztty"), "uninstall"],
                                 env=self.env, capture_output=True, text=True)

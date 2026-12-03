@@ -49,8 +49,10 @@ case "$datahome:$bindir" in *'
 case "$datahome" in /*) ;; *) die "XDG_DATA_HOME must be absolute" ;; esac
 case "$bindir" in /*) ;; *) die "--bin-dir must be absolute" ;; esac
 base="$datahome/oh-my-ztty"
-if [ "$mode" = system ] || { [ -z "$mode$archive$explicit_version" ] &&
-    [ ! -f "$base/.owner" ] && command -v pacman >/dev/null 2>&1; }; then
+if [ "$mode" = system ] || {
+    [ -z "$mode$archive$explicit_version" ] && command -v pacman >/dev/null 2>&1 &&
+        { [ ! -f "$base/.owner" ] || pacman -Q oh-my-ztty-git >/dev/null 2>&1; }
+}; then
     command -v pacman >/dev/null 2>&1 || die "no supported system package manager found"
     [ -z "$archive$expected$explicit_version" ] || die "archive options require --user"
     [ -z "$desktop$memory_manager" ] || die "desktop and memory setup options require --user"

@@ -1,6 +1,6 @@
 # Maintainer: LIghtJUNction <https://github.com/LIghtJUNction>
 pkgname=oh-my-ztty-git
-pkgver=0.2.21.r166
+pkgver=0.2.21.r167
 pkgrel=1
 pkgdesc='Rolling Project Z terminal workspace with shell presets and tool integration'
 arch=('any')
