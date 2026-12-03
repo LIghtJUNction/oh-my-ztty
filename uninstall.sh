@@ -31,7 +31,12 @@ if [ "$deployment" = 1 ]; then
             die "configuration layout is damaged; installation was preserved"
         deployment_profile=.omztty-target.zdot
     fi
-    "$base/current/bin/zdot" remove --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" ||
+    if [ -f "$base/current/SYSTEM_TOOLS" ]; then
+        zdot=$(command -v zdot) || die "install zdot before restoring the managed home"
+    else
+        zdot="$base/current/bin/zdot"
+    fi
+    "$zdot" remove --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" ||
         die "configuration restoration failed; installation was preserved"
     if [ -L "$HOME/.zshrc" ] && [ "$(readlink -- "$HOME/.zshrc")" = "$profile/files/.zshrc" ]; then
         die "the managed shell still depends on this installation; installation was preserved"

@@ -14,7 +14,7 @@ python3 scripts/workspace.py check
 
 Development uses Git, Python 3, make, zsh and a current Rust toolchain. Installation from a release does not require Rust or Python. Run checks locally after changing the relevant component. Manual validation workflows are available; routine pushes do not run a duplicate test matrix.
 
-`workspace.py check` runs the zshard, zdot, zrc, zfetch and zmem checks, followed by the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their component repositories; the bundle build compiles their actual programs for integration verification.
+`workspace.py check` runs the zshard, zdot, zrc, zfetch and zmem checks, followed by the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their component repositories; integration runs use separately installed commands.
 
 ## Change one component
 
@@ -61,9 +61,7 @@ make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-`make bundle` resolves the current defaults of all component repositories in a disposable directory and records their commits in `BUILD.json`. The Arch recipe supplies equivalent VCS checkouts directly from makepkg. Both compile ssmcp, zdot, zfetch and zmem using each project's own Cargo lockfile. Run `python3 scripts/build_bundle.py` to build the checkout's recorded inputs for a tagged release.
-
-Cargo uses the existing user configuration and `CARGO_TARGET_DIR`, including a shared target directory when configured. Native builds reuse Cargo's normal release outputs. The snapshot builder accepts `--arch aarch64` or `--arch x86_64`; a different host architecture requires the corresponding Rust target and linker. Each executable's ELF architecture is checked before packaging.
+`make bundle` packages the current suite scripts and records the suite commit in `BUILD.json`. The Arch recipe stages those same files under `/usr/share/oh-my-ztty`. The build needs neither component source trees nor native compilation. The release builder accepts `--arch aarch64` or `--arch x86_64` to retain the installer’s archive naming.
 
 The system package supplies ztty. The [release workflow](.github/workflows/release.yml) also builds ztty separately for graphical acceptance. Run smoke and graphical checks on the assembled archive before a formal release.
 
@@ -83,11 +81,11 @@ From a clean, validated `main` branch, the release form checks, commits, tags an
 python3 scripts/bump.py patch --release
 ```
 
-Tag workflows publish versioned artifacts. Synchronize component sources, validate the assembled bundle, then bump oh-my-ztty when preparing a release. The source update itself leaves published releases unchanged; [0.2.6's record](docs/reports/0.2.6/release.zh-CN.md) describes that already shipped combination.
+Tag workflows publish versioned artifacts. Validate the packaged launcher, then bump oh-my-ztty when preparing a release. The source update itself leaves published releases unchanged; [0.2.6's record](docs/reports/0.2.6/release.zh-CN.md) describes that already shipped combination.
 
 ## Release record
 
-A release needs its exact source lock, seven gitlinks, successful local tests, archive checksums and an installation lifecycle check. Use `--no-memory-manager` for temporary-home bundle tests; system adoption has its own zmem acceptance gate. Exercise install twice, start the preset shell, run the native tools and both boot-report entrypoints, and uninstall in a temporary home. The graphical check also executes the boot report in the preset shell and captures its terminal output. Keep pre-existing commands and unrelated files in that test.
+A release needs local tests, archive checksums and an installation lifecycle check. Verify repeat installation, external command resolution, shell startup and uninstallation in a temporary home. Keep system package upgrade and component-specific acceptance separate from the release archive smoke test.
 
 Record benchmarks with source revisions, OS and CPU, warm-up policy, samples and units. Report shell startup separately from first completion and terminal memory. Keep text measurements and artifact links in `docs/reports/`; store generated screenshots and release archives outside Git.
 

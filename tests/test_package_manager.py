@@ -16,7 +16,7 @@ class PackagedInstallationTests(unittest.TestCase):
         self.base = Path(self.temp.name)
         self.home = self.base / "home"
         self.home.mkdir()
-        self.package = self.runtime(self.base / "usr/lib/oh-my-ztty", "package")
+        self.package = self.runtime(self.base / "usr/share/oh-my-ztty", "package")
         self.commands = self.base / "usr/bin"
         self.commands.mkdir(parents=True)
         (self.commands / "omztty").symlink_to(self.package / "bin/omztty")
@@ -33,10 +33,15 @@ class PackagedInstallationTests(unittest.TestCase):
             target.chmod(0o755)
         self.env["ACTION_SENTINEL"] = str(sentinel)
         shutil.copy2(ROOT / "install.sh", self.package / "install.sh")
-        for name in ("pacman", "yay"):
-            target = self.commands / name
-            target.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ACTION_SENTINEL\"\n")
-            target.chmod(0o755)
+        (self.commands / "pacman").symlink_to("/bin/true")
+        (self.commands / "yay").symlink_to("/bin/false")
+        git = self.commands / "git"
+        git.write_text('#!/bin/sh\nset -eu\n[ "$1" = clone ]\n'
+                       'mkdir -p -- "$6/packaging/aur/oh-my-ztty-git"\n')
+        git.chmod(0o755)
+        makepkg = self.commands / "makepkg"
+        makepkg.write_text('#!/bin/sh\nprintf "%s\\n" "$@" "${PWD##*/}" > "$ACTION_SENTINEL"\n')
+        makepkg.chmod(0o755)
 
     def runtime(self, path, marker):
         (path / "bin").mkdir(parents=True)
@@ -51,7 +56,7 @@ class PackagedInstallationTests(unittest.TestCase):
         result = subprocess.run([str(self.commands / "omztty"), "update"],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.sentinel.read_text(), "-S\noh-my-ztty-git\n")
+        self.assertEqual(self.sentinel.read_text(), "-si\noh-my-ztty-git\n")
         self.assertFalse((self.home / ".local/share/oh-my-ztty").exists())
 
     def test_packaged_uninstall_leaves_removal_to_pacman(self):
@@ -71,6 +76,12 @@ class PackagedInstallationTests(unittest.TestCase):
         return result.stdout.splitlines()
 
     def test_system_only_profile_finds_runtime_from_command_symlink(self):
+        self.assertEqual(self.boot(), [str(self.package), "package"])
+
+    def test_dangling_legacy_system_root_falls_back_to_relocated_package(self):
+        legacy = self.home / ".local/share/oh-my-ztty/current"
+        legacy.parent.mkdir(parents=True)
+        legacy.symlink_to(self.base / "usr/lib/oh-my-ztty")
         self.assertEqual(self.boot(), [str(self.package), "package"])
 
     def test_per_user_runtime_keeps_precedence(self):

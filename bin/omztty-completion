@@ -417,7 +417,7 @@ def rows(sources, names, personal, active, selected, binary):
                "personal_override": str(override) if override.exists() else None}
         if name == "ssmcp":
             row.update(binary=binary, observed_version=observed["version"] if observed else None,
-                       bundled_binary=str(ROOT / "bin/ssmcp"))
+                       bundled_binary=None if (ROOT / "SYSTEM_TOOLS").is_file() else str(ROOT / "bin/ssmcp"))
         result.append(row)
     return result
 
@@ -457,7 +457,10 @@ def main():
         if args.action == "refresh":
             print("Refresh complete. Open a new shell to load it; existing shells are left unchanged.")
         if "ssmcp" in selected:
-            print("SSMCP uses the selected PATH executable; omztty ssmcp / ai connect use the bundled executable.")
+            if (ROOT / "SYSTEM_TOOLS").is_file():
+                print("SSMCP completion and omztty ssmcp use the installed executable on PATH.")
+            else:
+                print("SSMCP uses the selected PATH executable; omztty ssmcp / ai connect use the bundled executable.")
             print("Use check/refresh ssmcp --binary /absolute/path/to/ssmcp to select that binary explicitly.")
     return int(args.action == "check" and any(row["state"] != "current" for row in output["entries"]))
 

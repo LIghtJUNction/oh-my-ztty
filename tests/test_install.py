@@ -246,10 +246,10 @@ if args[:-1] != ['clone', '--depth=1', '--branch', 'main',
 source = Path(args[-1])
 (source / 'scripts').mkdir(parents=True)
 (source / 'VERSION').write_text(os.environ['OMZTTY_TEST_VERSION'] + '\\n')
-(source / 'scripts/rolling_sources.py').write_text('''import os, shutil, sys
+(source / 'scripts/build_bundle.py').write_text('''import os, shutil, sys
 from pathlib import Path
 asset = Path(os.environ['OMZTTY_TEST_ASSET'])
-out = Path(sys.argv[2])
+out = Path(sys.argv[sys.argv.index("--output") + 1])
 shutil.copy2(asset, out / asset.name)
 shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
 ''')

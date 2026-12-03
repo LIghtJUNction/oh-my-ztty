@@ -1,5 +1,5 @@
 #!/bin/sh
-# Per-user suite with a separately installed system zmem service.
+# Per-user installer for the suite scripts and configuration.
 set -eu
 VERSION=0.2.20
 die() { printf 'oh-my-ztty: %s\n' "$*" >&2; exit 1; }
@@ -9,13 +9,12 @@ Usage: sh install.sh [--system | --user] [--version X.Y.Z | --from ARCHIVE] [--s
                      [--bin-dir DIR] [--desktop | --no-desktop]
                      [--memory-manager | --no-memory-manager]
 Installs the rolling package on Arch Linux. Use --user for a per-user build.
-User builds follow the upstream source and install commands into ~/.local/bin.
-Install ztty through your system package manager.
+User installs follow upstream and link omztty into ~/.local/bin.
+Install component tools through their system packages or standalone installers.
 --from requires a .sha256 sidecar or an explicit --sha256.
 Desktop entry preference is remembered; --desktop enables it, --no-desktop disables it.
-zmem is the default system memory manager; its setup uses sudo and replaces old managers.
---no-memory-manager skips system setup and remembers that choice for later updates.
---memory-manager enables setup again. Existing /etc/zmem/zmem.conf edits are preserved.
+--memory-manager enables the independently installed zmem.service.
+--no-memory-manager skips system service setup.
 Run omztty shell or omztty terminal with native zrun installed. For the zsh preset, use omztty shell --zsh. Your login shell and .zshrc stay yours.
 EOF
 }
@@ -55,11 +54,6 @@ if [ "$mode" = system ] || { [ -z "$mode$archive$explicit_version" ] &&
     command -v pacman >/dev/null 2>&1 || die "no supported system package manager found"
     [ -z "$archive$expected$explicit_version" ] || die "archive options require --user"
     [ -z "$desktop$memory_manager" ] || die "desktop and memory setup options require --user"
-    for helper in yay paru; do
-        if command -v "$helper" >/dev/null 2>&1; then
-            exec "$helper" -S oh-my-ztty-git
-        fi
-    done
     command -v makepkg >/dev/null 2>&1 || die "install base-devel to build the Arch package"
     command -v git >/dev/null 2>&1 || die "install git to build the Arch package"
     cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/oh-my-ztty
@@ -115,10 +109,6 @@ if [ -e "$memory_preference" ] || [ -L "$memory_preference" ]; then
     saved_memory=$(cat "$memory_preference")
     case "$saved_memory" in 0|1) ;; *) die "memory preference must be 0 or 1" ;; esac
 fi
-if [ -z "$memory_manager" ]; then memory_manager=${saved_memory:-1}; fi
-if [ "$memory_manager" = 1 ] && [ "$(id -u)" -ne 0 ]; then
-    command -v sudo >/dev/null 2>&1 || die "sudo is required for zmem setup; use --no-memory-manager for a per-user-only install"
-fi
 desktop_path="$datahome/applications/oh-my-ztty.desktop"
 recorded_desktop=
 if [ "$desktop" = 0 ] && [ -f "$base/.desktop-path" ]; then
@@ -133,7 +123,7 @@ if [ "$desktop" = 1 ] && { [ -e "$desktop_path" ] || [ -L "$desktop_path" ]; }; 
     [ -L "$desktop_path" ] && [ "$(readlink "$desktop_path")" = "$base/oh-my-ztty.desktop" ] || die "desktop entry already exists: $desktop_path"
 fi
 if [ -z "$archive$explicit_version" ]; then
-    for tool in git cargo python3; do command -v "$tool" >/dev/null 2>&1 || die "required for source build: $tool"; done
+    for tool in git python3; do command -v "$tool" >/dev/null 2>&1 || die "required for source build: $tool"; done
     build_cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/oh-my-ztty
     mkdir -p -- "$build_cache"
     tmp=$(mktemp -d "$build_cache/source.XXXXXXXX")
@@ -171,7 +161,7 @@ valid_version() {
 valid_version "$VERSION" || die "invalid version"
 if [ -z "$archive$explicit_version" ]; then
     git clone --depth=1 --branch main https://github.com/LIghtJUNction/oh-my-ztty.git "$tmp/source"
-    python3 "$tmp/source/scripts/rolling_sources.py" --output "$tmp"
+    python3 "$tmp/source/scripts/build_bundle.py" --rolling --output "$tmp"
     version=$(cat "$tmp/source/VERSION")
     archive="$tmp/oh-my-ztty-$version-linux-$arch.tar.gz"
 elif [ -z "$archive" ]; then
@@ -200,10 +190,28 @@ payload="$tmp/oh-my-ztty"
 installed_version=$(cat "$payload/VERSION")
 valid_version "$installed_version" || die "bundle version is invalid"
 [ "$(cat "$payload/PLATFORM")" = "linux-$arch" ] || die "bundle architecture does not match this machine"
-for exe in omztty ssmcp zdot zshard zfetch zmem; do [ -x "$payload/bin/$exe" ] || die "bundle missing executable: $exe"; done
-[ ! -e "$payload/bin/ztty" ] || die "bundle includes a private ztty executable"
-[ -f "$payload/components/zshard/zshard.zsh" ] || die "bundle missing zshard"
-[ -f "$payload/config/zmem/zmem.conf" ] || die "bundle missing zmem configuration"
+if [ -f "$payload/SYSTEM_TOOLS" ]; then
+    for exe in omztty omztty-config omztty-dot omztty-manage omztty-setup omztty-sync omztty-completion; do
+        [ -x "$payload/bin/$exe" ] || die "bundle missing launcher: $exe"
+    done
+    for exe in ssmcp zdot zshard zfetch zmem ztty zrun; do
+        [ ! -e "$payload/bin/$exe" ] || die "bundle includes a private $exe executable"
+    done
+    # Legacy installations may have opted in implicitly. Do not restart a
+    # system service during migration without an explicit option.
+    memory_manager=${memory_manager:-0}
+else
+    for exe in omztty ssmcp zdot zshard zfetch zmem; do
+        [ -x "$payload/bin/$exe" ] || die "bundle missing executable: $exe"
+    done
+    [ ! -e "$payload/bin/ztty" ] || die "bundle includes a private ztty executable"
+    [ -f "$payload/components/zshard/zshard.zsh" ] || die "bundle missing zshard"
+    [ -f "$payload/config/zmem/zmem.conf" ] || die "bundle missing zmem configuration"
+    memory_manager=${memory_manager:-${saved_memory:-1}}
+fi
+if [ "$memory_manager" = 1 ] && [ "$(id -u)" -ne 0 ]; then
+    command -v sudo >/dev/null 2>&1 || die "sudo is required for zmem setup; use --no-memory-manager for a per-user-only install"
+fi
 # A locally derived archive may share VERSION with a later official build.
 release_name() {
     if [ -f "$1/ROLLING" ] && [ ! -L "$1/ROLLING" ]; then
@@ -238,23 +246,26 @@ else
     candidate="$release"
     stage=
 fi
-# Share the default fpath without running personal startup hooks during installation.
-# Keep preparation before the active-version switch so a failure preserves it.
-OMZTTY_ROOT="$release" ZDOTDIR="$release/config/zsh" \
-ZSHARD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/$release_id" \
-    HISTFILE=/dev/null ZSHARD_PROMPT=off zsh -d -f -i -c '
-        source "$OMZTTY_ROOT/config/zsh/completion-paths.zsh" || exit
-        typeset -g ZSHARD_HOME="$OMZTTY_ROOT/components/zshard"
-        source "$ZSHARD_HOME/zshard.zsh" && zshard complete
-    ' || die "completion cache preparation failed; active version was not changed"
-if [ "$memory_manager" = 1 ]; then
-    printf 'Setting up zmem as the system memory manager.\n'
-    if [ "$(id -u)" -eq 0 ]; then
-        "$release/bin/zmem" install --replace --config "$release/config/zmem/zmem.conf" ||
-            die "zmem setup failed; active suite version was not changed"
-    else
-        sudo -- "$release/bin/zmem" install --replace --config "$release/config/zmem/zmem.conf" ||
-            die "zmem setup failed; active suite version was not changed"
+if [ -f "$release/SYSTEM_TOOLS" ]; then
+    if [ "$memory_manager" = 1 ]; then
+        systemctl_path=$(command -v systemctl) || die "systemctl is required to enable zmem.service"
+        set -- "$systemctl_path" enable --now zmem.service
+        if [ "$(id -u)" -ne 0 ]; then set -- sudo -- "$@"; fi
+        "$@" || die "enable the separately installed zmem.service before switching versions"
+    fi
+else
+    # Old releases seeded a zshard cache and shipped their own memory manager.
+    OMZTTY_ROOT="$release" ZDOTDIR="$release/config/zsh" \
+    ZSHARD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/$release_id" \
+        HISTFILE=/dev/null ZSHARD_PROMPT=off zsh -d -f -i -c '
+            source "$OMZTTY_ROOT/config/zsh/completion-paths.zsh" || exit
+            typeset -g ZSHARD_HOME="$OMZTTY_ROOT/components/zshard"
+            source "$ZSHARD_HOME/zshard.zsh" && zshard complete
+        ' || die "completion cache preparation failed; active version was not changed"
+    if [ "$memory_manager" = 1 ]; then
+        set -- "$release/bin/zmem" install --replace --config "$release/config/zmem/zmem.conf"
+        if [ "$(id -u)" -ne 0 ]; then set -- sudo -- "$@"; fi
+        "$@" || die "zmem setup failed; active suite version was not changed"
     fi
 fi
 if [ ! -L "$base/current" ] || [ "$(readlink "$base/current")" != "releases/$release_id" ]; then
@@ -262,17 +273,20 @@ if [ ! -L "$base/current" ] || [ "$(readlink "$base/current")" != "releases/$rel
     ln -s "releases/$release_id" "$base/.current.$$"
     mv -Tf -- "$base/.current.$$" "$base/current"
 fi
-legacy_ztty="$bindir/ztty"
-if [ -L "$legacy_ztty" ] && [ "$(readlink "$legacy_ztty")" = "$base/current/bin/ztty" ]; then
-    rm -- "$legacy_ztty"
-fi
-for exe in omztty ssmcp zdot zshard zfetch zmem; do
+commands=omztty
+for exe in ztty ssmcp zdot zshard zfetch zmem; do
+    link="$bindir/$exe"
     target="$base/current/bin/$exe"
-    if [ -e "$bindir/$exe" ] || [ -L "$bindir/$exe" ]; then
-        if [ -L "$bindir/$exe" ] && [ "$(readlink "$bindir/$exe")" = "$target" ]; then :; else
-            printf 'Preserved existing command: %s; bundled version is available through omztty.\n' "$bindir/$exe"
-        fi
-    else ln -s "$target" "$bindir/$exe"; fi
+    if [ -f "$release/SYSTEM_TOOLS" ] || [ "$exe" = ztty ]; then
+        if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then rm -- "$link"; fi
+    else
+        commands="$commands $exe"
+    fi
+done
+for exe in $commands; do
+    if [ ! -e "$bindir/$exe" ] && [ ! -L "$bindir/$exe" ]; then
+        ln -s "$base/current/bin/$exe" "$bindir/$exe"
+    fi
 done
 manpath="$datahome/man/man1/omztty.1"
 if [ ! -e "$manpath" ] && [ ! -L "$manpath" ]; then

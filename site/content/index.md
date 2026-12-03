@@ -28,7 +28,7 @@ The installer uses the system package on Arch Linux. On other distributions it b
 | Edit code | An optional Neovim profile with file search, a shortcut panel, diagnostics and support for installed language servers |
 | Keep a consistent setup | Editable profiles for zsh, ztty, Neovim and everyday terminal tools, with backups when you adopt them |
 | Work with an AI client | Commands to inspect local context, connect the current workspace and put proposed commands into the editing buffer |
-| Manage memory pressure | zmem as the default system manager, with Swap policy, background scopes and JSON status |
+| Manage memory pressure | independently installed zmem, with Swap policy, background scopes and JSON status |
 
 Neovim and other applications are installed separately. The suite supplies their configuration. AI connections and provider requests start when you invoke them.
 
@@ -56,7 +56,7 @@ The profile lives under `~/.config/oh-my-ztty/profile` by default. Edit its file
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | Connects an AI client to a workspace on request |
 | [zmem](https://github.com/LIghtJUNction/zmem) | Manages system memory pressure and Swap, with an AI-readable interface |
 
-The source lock records the exact component commits selected for each suite release. The [release page](https://github.com/LIghtJUNction/oh-my-ztty/releases/latest) provides published bundles and checksums. See [configuration](configuration.md#completion) for completion behavior.
+The suite package records its own commit. System packages and independent installers own component updates. The [release page](https://github.com/LIghtJUNction/oh-my-ztty/releases/latest) provides published bundles and checksums. See [configuration](configuration.md#completion) for completion behavior.
 
 ## Next steps
 

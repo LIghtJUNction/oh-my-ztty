@@ -1,6 +1,6 @@
 # Architecture
 
-oh-my-ztty assembles seven independent projects into one versioned Linux environment. Development synchronizes their latest default branches. Git submodules and the schema 2 source lock record the selected revisions; the release bundle contains the suite tools and zsh preset files. The graphical terminal uses the system ztty executable. The default shell, native zrun, is detected separately at launch.
+oh-my-ztty integrates independently installed Project Z tools. The package ships the launcher, presets and completions. Development can use Git submodules and the source lock to test an exact combination of component sources.
 
 ## Runtime
 
@@ -14,7 +14,7 @@ oh-my-ztty assembles seven independent projects into one versioned Linux environ
 | zdot | Planning and managing dotfile links; explicit Git sync | For a requested command |
 | zfetch | Native system overview | Only for `omztty info` or `omztty zfetch` |
 | ssmcp | Authenticated MCP workspace connection | After an explicit connection command |
-| zmem | Memory pressure policy, managed background scopes and Swap lifecycle | As the system service enabled by default during installation |
+| zmem | Memory pressure policy, managed background scopes and Swap lifecycle | As an independently installed system service |
 
 The shell startup path does not download plugins, run zfetch, call an AI provider or launch a suite daemon. Completion initialization is deferred; optional plugins declare how they load. The prompt uses shell state and local files.
 
@@ -32,19 +32,15 @@ zmem has a zero-dependency Rust `no_std` policy library and a Linux adapter usin
 
 ## Installation
 
-Each bundle installs to a version directory below the user's XDG data directory. A `current` link selects the active version. Launchers use the bundled executables, even when an unrelated tool with the same name is already installed.
+Arch installs the package under `/usr/share/oh-my-ztty` and exposes `/usr/bin/omztty`. A per-user install keeps a version below the XDG data directory and selects it with a `current` link. Launchers use independently installed commands.
 
-The launcher supplies a separate `ZDOTDIR` for trying the shell. `omztty config init` creates an empty profile for user-declared mappings. `init --ink` starts a new profile with the bundled defaults from zrc. `plan` previews the mappings and `apply --backup` uses zdot to deploy them into HOME.
+The launcher supplies a separate `ZDOTDIR` for trying the shell. `omztty config init` creates an empty profile for user-declared mappings. `init --ink` starts a new profile with the independently installed defaults from zrc. `plan` previews the mappings and `apply --backup` uses zdot to deploy them into HOME.
 
 The profile and personal additions live under `${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty`. Personal completions use its `completions/` directory, outside the versioned runtime. HOME adoption supports an absolute `XDG_CONFIG_HOME` within HOME; configuration roots outside HOME are rejected. The journal and backups use `${XDG_STATE_HOME:-$HOME/.local/state}/zdot/oh-my-ztty`.
 
 Uninstallation restores the adopted `omztty config` profile before removing the runtime. Failed restoration or inconsistent deployment records preserve the installation for recovery. Independent profiles deployed through `omztty dot` keep their separate lifecycle. See [configuration and recovery](configuration.md).
 
-The installer checks the downloaded archive before activating it. The build tool verifies that all seven component checkouts are clean and match `dependencies.lock.json`, then compiles ztty, ssmcp, zdot, zfetch and zmem using Cargo's `--locked --release` options. ztty enables its Wayland feature; ssmcp's JavaScript helper comes from the same source checkout as its executable. Each native executable's ELF architecture is checked before packaging.
-
-The source lock records each canonical GitHub URL, default branch, observed commit and observation time. A build consumes that recorded snapshot, while `workspace.py sync` fetches current default-branch heads when selecting the next snapshot. Cargo retains its existing target-directory configuration, including shared build outputs. `BUILD.json` records the source commits, branch names and synchronization time included in the archive.
-
-The default installer also enables the independent zmem system service. It copies the executable to `/usr/local/bin/zmem`, preserves existing `/etc/zmem/zmem.conf` policy, and records a recovery path for earlier managers. `--no-memory-manager` skips this setup. Removing the user suite keeps the system service installed; `sudo /usr/local/bin/zmem rollback` remains available.
+The installer verifies the archive and content manifest before activating it. `BUILD.json` records the suite commit. The package does not compile component source trees or run system service setup automatically.
 
 ## Extension points
 
@@ -52,7 +48,7 @@ The default installer also enables the independent zmem system service. It copie
 
 **AI tools** use small, explicit context records and an on-demand MCP connection. A proposed command can be put into the editing buffer for review. It is not executed as a side effect of receiving a suggestion. API keys, environment values and the full command history are not a default context payload.
 
-**Terminal and native extensions** remain in the upstream ztty and ssmcp projects, which use Project Z's plugin interfaces. The suite records their source commits and keeps their own documentation authoritative.
+**Terminal and native extensions** remain in the upstream ztty and ssmcp projects, which use Project Z's plugin interfaces. Their upstream projects document their interfaces and installation.
 
 **Application profiles** come from zrc. They share the Ink palette while keeping application-native files editable. Neovim uses native packages and explicit local extensions; the profile does not install applications or language servers.
 
@@ -60,6 +56,6 @@ The default installer also enables the independent zmem system service. It copie
 
 ## Versioning
 
-The suite and its components have independent semantic versions. A suite release is a tested combination, recorded by its Git commit, seven gitlinks and source lock. Source synchronization and release publication are separate operations. Normal shell startup uses the installed versions.
+The suite and its components have independent semantic versions. A suite release records the commit used to produce its launcher and presets. Source synchronization and release publication are separate operations. Normal shell startup uses the installed versions.
 
-Routine checks run locally. Manual validation workflows support another environment when needed. Tag workflows produce release artifacts, and the Pages workflow publishes the static website. The release installer uses the bundled binaries. The independent dotfile generation commands use Python 3 and the native zdot planner.
+Routine checks run locally. Manual validation workflows support another environment when needed. Tag workflows produce release artifacts, and the Pages workflow publishes the static website. The independent dotfile generation commands use Python 3 and the native zdot planner.

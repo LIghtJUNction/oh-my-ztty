@@ -1,5 +1,5 @@
 #!/bin/sh
-# Explicit, user-scoped configuration deployment through the bundled zdot.
+# Explicit, user-scoped configuration deployment through zdot.
 set -eu
 umask 077
 root=${OMZTTY_ROOT:?run this through omztty config}
@@ -34,10 +34,22 @@ case "$config" in
     *) die 'XDG_CONFIG_HOME must be below HOME for this home deployment' ;;
 esac
 case "/$config_relative/" in */../*|*/./*) die 'XDG_CONFIG_HOME must not contain dot segments' ;; esac
+zdot_command() {
+    if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/bin/zdot" ]; then
+        "$root/bin/zdot" "$@"
+    else
+        command -v zdot >/dev/null 2>&1 || die 'install zdot separately and make it available on PATH'
+        zdot "$@"
+    fi
+}
 prepare_ink() {
-    defaults_source="$1/components/zrc/profiles/ink"
+    if [ -f "$1/SYSTEM_TOOLS" ]; then
+        defaults_source=${OMZTTY_INK_PROFILE:-/usr/share/project-z/zrc/profiles/ink}
+    else
+        defaults_source="$1/components/zrc/profiles/ink"
+    fi
     defaults_out=$2
-    [ -f "$defaults_source/profile.zdot" ] || die 'this bundle does not include zrc defaults'
+    [ -f "$defaults_source/profile.zdot" ] || die 'install Project Z zrc presets and set OMZTTY_INK_PROFILE to the Ink profile directory'
     mkdir -p -- "$defaults_out"
     cp -R -- "$defaults_source/files" "$defaults_out/files"
     tab=$(printf '\t')
@@ -316,7 +328,7 @@ if [ -e "$profile/.config-layout" ] || [ -L "$profile/.config-layout" ]; then
     mv -f -- "$target_stage" "$profile/$deployment_profile"
 fi
 if [ "$action" = audit ]; then
-    "$root/bin/zdot" status --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile"
+    zdot_command status --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile"
     printf '\nKnown legacy shell locations:\n'
     count=0
     for name in .oh-my-zsh .zim .zimrc .zinit .zplug .zprezto .p10k.zsh .config/starship.toml .local/share/zinit .local/share/antidote; do
@@ -328,4 +340,4 @@ if [ "$action" = audit ]; then
     [ "$count" -ne 0 ] || printf 'No known legacy shell locations remain.\n'
     exit 0
 fi
-exec "$root/bin/zdot" "$action" --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" "$@"
+zdot_command "$action" --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" "$@"

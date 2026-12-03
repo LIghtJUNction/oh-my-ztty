@@ -18,7 +18,7 @@ sh install.sh
 omztty shell
 ```
 
-The installer uses the system package on Arch Linux. On other Linux distributions, it builds the suite and its components from their current upstream branches. Use `sh install.sh --user --no-memory-manager` for an explicit user-only installation. See the [installation guide](docs/installation.md) for build dependencies.
+The installer uses the system package on Arch Linux. On other Linux distributions, use `sh install.sh --user` to install the launcher and presets for your account. Install component tools separately as needed. See the [installation guide](docs/installation.md) for package names and optional integrations.
 
 The dotfile generation commands use Python 3.
 
@@ -45,11 +45,11 @@ Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Run `omztty up
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | On-demand MCP workspace connection for AI |
 | [zmem](https://github.com/LIghtJUNction/zmem) | System memory pressure, managed background jobs and adaptive Swap |
 
-Rolling builds follow the component repositories and record the exact source commits in `BUILD.json`. The tagged release workflow also retains its source snapshot. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
+Rolling packages contain the suite’s scripts and presets. The system package manager or each tool’s standalone installer handles the components and their updates. `BUILD.json` records the suite commit. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
 
 ## System memory
 
-zmem is the default memory and Swap manager. The installer adopts existing Swap, enables its system service and keeps local policy in `/etc/zmem/zmem.conf`. Subsequent installs preserve that configuration.
+Install zmem independently if you want system memory and Swap management. The suite leaves service setup and local policy to your system.
 
 ```sh
 omztty memory status --json --processes
@@ -58,7 +58,7 @@ omztty memory run --class background -- cargo build
 omztty memory rollback
 ```
 
-Use `omztty memory setup` to enable the bundled manager later. System setup copies zmem to root-owned `/usr/local/bin/zmem`; the service continues independently of the terminal suite. [Memory policy and recovery](site/content/memory.md) explain defaults, workload classes and skipped setup.
+Use `omztty memory setup` to enable an already installed `zmem.service`. [Memory policy and recovery](site/content/memory.md) explain defaults, workload classes and skipped setup.
 
 ## Ink preset
 
@@ -101,7 +101,7 @@ GitHub setup needs `gh auth login --hostname github.com`; commits need your Git 
 
 ### Application configuration
 
-Start with `omztty config init`, then place your application files in `files/` and declare their targets in `profile.zdot`. The commands below start a new profile from the bundled Ink preset.
+Start with `omztty config init`, then place your application files in `files/` and declare their targets in `profile.zdot`. The commands below start a new profile from an independently installed Ink preset.
 
 ~~~sh
 omztty config init --ink
@@ -146,7 +146,7 @@ python3 scripts/workspace.py check
 make bundle
 ```
 
-`make bundle` independently fetches the latest component sources in a temporary directory. Use `workspace.py sync` to update a development checkout or prepare a tagged snapshot.
+`make bundle` packages the suite scripts and presets. Use `workspace.py sync` when developing against the component checkouts.
 
 [Development and release guide](CONTRIBUTING.md) covers local checks, source updates and explicit version publication. [Architecture](docs/architecture.md) describes the runtime boundaries and extension interfaces.
 

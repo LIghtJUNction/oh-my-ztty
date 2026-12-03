@@ -10,7 +10,7 @@ oh-my-ztty — a lean terminal workspace
 Usage: omztty COMMAND [ARGS...]
   shell       Open native zrun; use --zsh for the zsh preset
   terminal    Open ztty with native zrun; --zsh selects the zsh preset
-  ai          Connect this directory through bundled ssmcp
+  ai          Connect this directory through system ssmcp
   config      Manage the unified zrc profile through zdot
   setup       Set up shell settings and optional private GitHub sync
   env         Manage local or shared environment variables
@@ -21,7 +21,7 @@ Usage: omztty COMMAND [ARGS...]
   dot         Manage dotfiles and configuration generations
   zshard      Manage shell plugins
   ztty        Run the system terminal
-  ssmcp       Run the bundled SSMCP client
+  ssmcp       Run the system SSMCP client
   info        Show the lightweight native system overview
   memory      Manage memory and Swap through zmem
   doctor      Check installed components and system dependencies
@@ -50,6 +50,22 @@ case "$cmd" in
        fi
        unset _OMZTTY_LEASED_ROOT ;;
 esac
+component_command() {
+    tool=$1
+    [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/bin/$tool" ] && {
+        printf '%s\n' "$root/bin/$tool"
+        return
+    }
+    command -v "$tool" || {
+        printf 'omztty: install %s separately and make it available on PATH\n' "$tool" >&2
+        return 127
+    }
+}
+run_component() {
+    executable=$(component_command "$1") || return $?
+    shift
+    exec "$executable" "$@"
+}
 find_system_ztty() {
     if [ -n "${OMZTTY_ZTTY:-}" ]; then
         case "$OMZTTY_ZTTY" in
@@ -124,6 +140,7 @@ find_native_zrun() {
         return 126
     fi
     for candidate in "$HOME/.local/bin/zrun" "$root/bin/zrun" "$HOME/.cargo/bin/zrun"; do
+        if [ -f "$root/SYSTEM_TOOLS" ] && [ "$candidate" = "$root/bin/zrun" ]; then continue; fi
         if supports_native_zrun "$candidate"; then printf '%s\n' "$candidate"; return 0; fi
     done
     # Preserve spaces in PATH entries and resolve relative entries before ztty changes cwd.
@@ -140,7 +157,7 @@ preset_zsh() {
     command -v zsh >/dev/null 2>&1 || { printf 'zsh is required for the compatibility preset\n' >&2; exit 127; }
     export OMZTTY_USER_ZDOTDIR="${OMZTTY_USER_ZDOTDIR-${ZDOTDIR-$HOME}}"
     export ZDOTDIR="$root/config/zsh"
-    export ZSHARD_HOME="$root/components/zshard"
+    if [ ! -f "$root/SYSTEM_TOOLS" ]; then export ZSHARD_HOME="$root/components/zshard"; fi
     export ZSHARD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/${root##*/}"
     state="${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-ztty"
     [ -d "$state" ] || (umask 077; mkdir -p -- "$state")
@@ -171,20 +188,26 @@ case "$cmd" in
         esac
         exec "$terminal_binary" --config "$root/config/ztty/config" "$@" ;;
     ai)
-        export PATH="$root/bin:$PATH"
-        export ZSHARD_HOME="$root/components/zshard"
+        if [ ! -f "$root/SYSTEM_TOOLS" ]; then
+            export PATH="$root/bin:$PATH"
+            export ZSHARD_HOME="$root/components/zshard"
+        fi
         action=${1:-help}
         [ "$#" -eq 0 ] || shift
         case "$action" in
-            context) exec "$root/components/zshard/bin/zshard" ai context "$@" ;;
+            context)
+                if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/components/zshard/bin/zshard" ]; then
+                    exec "$root/components/zshard/bin/zshard" ai context "$@"
+                fi
+                run_component zshard ai context "$@" ;;
             ask) exec "$root/bin/omztty" shell --zsh -i -c 'zai ask "$@"' omztty-ai "$@" ;;
-            connect) exec "$root/bin/ssmcp" "$@" ;;
+            connect) run_component ssmcp "$@" ;;
             propose) printf 'Open omztty shell --zsh, then use: zai propose "command"\nThe proposal is placed in the editable buffer for review.\n'; exit 2 ;;
             help|-h|--help) printf 'Usage: omztty ai context | connect [ssmcp options] | ask TEXT\nContext is local JSON; connect starts ssmcp explicitly.\n' ;;
             *) printf 'Unknown AI action: %s\n' "$action" >&2; exit 2 ;;
         esac ;;
-    info|zfetch) exec "$root/bin/zfetch" "$@" ;;
-    zmem) exec "$root/bin/zmem" "$@" ;;
+    info|zfetch) run_component zfetch "$@" ;;
+    zmem) run_component zmem "$@" ;;
     memory)
         action=${1:-status}
         [ "$#" -eq 0 ] || shift
@@ -192,7 +215,12 @@ case "$cmd" in
             setup|rollback)
                 [ "$#" -eq 0 ] || { printf 'usage: omztty memory %s\n' "$action" >&2; exit 2; }
                 if [ "$action" = setup ]; then
-                    set -- "$root/bin/zmem" install --replace --config "$root/config/zmem/zmem.conf"
+                    if [ -f "$root/SYSTEM_TOOLS" ]; then
+                        systemctl_path=$(command -v systemctl) || exit 127
+                        set -- "$systemctl_path" enable --now zmem.service
+                    else
+                        set -- "$root/bin/zmem" install --replace --config "$root/config/zmem/zmem.conf"
+                    fi
                 else
                     set -- /usr/local/bin/zmem rollback
                 fi
@@ -200,19 +228,23 @@ case "$cmd" in
                 command -v sudo >/dev/null 2>&1 || { printf 'sudo is required for system memory setup\n' >&2; exit 1; }
                 exec sudo -- "$@" ;;
             *)
-                if [ -f "$root/PACKAGE_MANAGER" ] && [ -x /usr/local/bin/zmem ]; then
+                if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -f "$root/PACKAGE_MANAGER" ] && [ -x /usr/local/bin/zmem ]; then
                     exec /usr/local/bin/zmem "$action" "$@"
                 fi
-                exec "$root/bin/zmem" "$action" "$@" ;;
+                run_component zmem "$action" "$@" ;;
         esac ;;
-    ssmcp) exec "$root/bin/ssmcp" "$@" ;;
+    ssmcp) run_component ssmcp "$@" ;;
     config) exec sh "$root/bin/omztty-config" "$@" ;;
     completion|completions) exec python3 -I "$root/bin/omztty-completion" "$@" ;;
     env|path|rc) exec zsh -df "$root/bin/omztty-manage" "$cmd" "$@" ;;
     setup|sync) exec zsh -df "$root/bin/omztty-$cmd" "$@" ;;
     dot) exec python3 -I "$root/bin/omztty-dot" "$@" ;;
-    zdot) exec "$root/bin/zdot" "$@" ;;
-    zshard) exec "$root/components/zshard/bin/zshard" "$@" ;;
+    zdot) run_component zdot "$@" ;;
+    zshard)
+        if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/components/zshard/bin/zshard" ]; then
+            exec "$root/components/zshard/bin/zshard" "$@"
+        fi
+        run_component zshard "$@" ;;
     ztty) terminal_binary=$(find_system_ztty) || exit $?; suite_socket; exec "$terminal_binary" "$@" ;;
     doctor)
         failed=0
@@ -239,14 +271,37 @@ case "$cmd" in
             failed=1
         fi
         for tool in ssmcp zdot zfetch zmem; do
-            if version_output=$("$root/bin/$tool" --version 2>&1); then
+            if [ -f "$root/SYSTEM_TOOLS" ] && ! command -v "$tool" >/dev/null 2>&1; then
+                printf 'info optional %s is unavailable\n' "$tool"
+                continue
+            fi
+            executable=$(component_command "$tool") || { failed=1; continue; }
+            # SSMCP releases can expose usage without a version command.
+            if [ -f "$root/SYSTEM_TOOLS" ] && [ "$tool" = ssmcp ]; then
+                printf 'ok   system ssmcp %s\n' "$executable"
+                continue
+            fi
+            if version_output=$("$executable" --version 2>&1); then
                 printf 'ok   %s\n' "$version_output"
             else
-                printf 'fail bundled %s\n%s\n' "$tool" "$version_output"
+                scope=system
+                if [ ! -f "$root/SYSTEM_TOOLS" ]; then scope=bundled; fi
+                printf 'fail %s %s\n%s\n' "$scope" "$tool" "$version_output"
                 failed=1
             fi
         done
-        if [ -f "$root/components/zshard/zshard.zsh" ]; then printf 'ok   zshard\n'; else printf 'miss zshard\n'; failed=1; fi
+        if [ -f "$root/SYSTEM_TOOLS" ]; then
+            if command -v zshard >/dev/null 2>&1; then
+                printf 'ok   system zshard\n'
+            else
+                printf 'info optional zshard is unavailable\n'
+            fi
+        elif [ -f "$root/components/zshard/zshard.zsh" ]; then
+            printf 'ok   zshard\n'
+        else
+            printf 'miss zshard\n'
+            failed=1
+        fi
         if [ -n "${DISPLAY:-}" ]; then printf 'ok   X11/XWayland display configured\n'; else printf 'info no DISPLAY; shell and AI commands still work\n'; fi
         if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1; then
             if systemctl is-active --quiet zmem.service 2>/dev/null; then

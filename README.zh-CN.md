@@ -18,7 +18,7 @@ sh install.sh
 omztty shell
 ```
 
-支持 Linux x86_64 和 ARM64。Arch Linux 默认走系统包管理器。其他 Linux 发行版从套件和组件仓库的当前分支构建。只想装到当前账号并跳过系统内存管理设置时，运行 `sh install.sh --user --no-memory-manager`。构建依赖见[安装说明](docs/installation.md)。
+支持 Linux x86_64 和 ARM64。Arch Linux 默认走系统包管理器。其他 Linux 发行版可运行 `sh install.sh --user`，把启动器和预设装到当前账号。组件按需单独安装，包名和可选功能见[安装说明](docs/installation.md)。
 
 ### Arch Linux（AUR）
 
@@ -43,11 +43,11 @@ omztty doctor
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | 按需把工作区接入 AI 的 MCP 工具 |
 | [zmem](https://github.com/LIghtJUNction/zmem) | 默认系统内存与 Swap 管理器，提供压力观测、后台任务约束和自适应交换空间 |
 
-滚动安装和更新直接取各组件当前分支，`BUILD.json` 记录本次构建选用的提交。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
+滚动包只放 oh-my-ztty 自己的启动脚本、预设和补全。`BUILD.json` 记录套件提交，独立工具交给系统包管理器或各自的安装器更新。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
 
-## 默认内存管理
+## 系统内存管理
 
-安装器默认启用 zmem 系统服务，接管现有 Swap，把初始方案保存到 `/etc/zmem/zmem.conf`，后续升级保留本机配置。查看状态和策略，或把编译任务纳入后台管理：
+需要内存和 Swap 管理时单独安装 zmem。套件安装时默认不启用系统服务。
 
 ```sh
 omztty memory status --json --processes
@@ -55,7 +55,7 @@ omztty memory plan --json
 omztty memory run --class background -- cargo build
 ```
 
-`omztty memory setup` 可在跳过初次设置后启用 zmem；`omztty memory rollback` 恢复接管前记录的管理器与配置。系统服务运行 root 所有的 `/usr/local/bin/zmem`，独立于用户目录中的套件。卸载终端套件会保留系统内存服务；已卸载后仍可用 `sudo /usr/local/bin/zmem rollback` 恢复。默认参数和命令见[内存管理说明](site/content/memory.md)。
+`omztty memory setup` 可启用已经独立安装的 `zmem.service`。之前用 zmem 接管过内存管理的机器，可用 zmem 自带的回滚命令恢复。默认参数和命令见[内存管理说明](site/content/memory.md)。
 
 ## Ink 默认外观
 
@@ -121,7 +121,7 @@ Ink 覆盖 zsh、ztty、Neovim、Kitty、Foot、Ghostty、tmux、fzf、bat、rip
 omztty terminal        # 用 ztty 打开预设 shell
 omztty shell           # 在当前终端体验
 omztty info            # 按需运行 zfetch，显示系统概况
-omztty zfetch          # 直接运行套件中的 zfetch
+omztty zfetch          # 直接运行系统已安装的 zfetch
 omztty doctor          # 检查组件、系统依赖和 zmem 服务
 omztty memory          # 查看内存压力和 Swap
 omztty config audit    # 检查统一配置及已知旧 shell 框架位置
@@ -151,6 +151,6 @@ python3 scripts/workspace.py check
 python3 scripts/build_bundle.py
 ```
 
-`sync` 默认获取七个组件的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。打包时通过 Cargo `--locked` 从记录的源码编译套件的四个原生程序，沿用已有的共享构建目录配置。
+`sync` 默认获取七个组件的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。这些记录用于联调。打包只需套件本身的源码。
 
 开发、测试和显式发布步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。性能数字与测量范围见[性能记录](docs/performance.md)。项目采用 MIT 许可证。
