@@ -192,6 +192,15 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty sync his": "omztty sync history",
         })
 
+    def test_shift_tab_selects_candidates_on_first_use(self):
+        (self.personal / "_fixture").write_text(
+            "#compdef fixture\ncompadd -- fruit-apple fruit-berry\n")
+        self.start()
+        os.write(self.master, b"fixture fruit-\x1b[Z")
+        self.read_until(b"fruit-berry")
+        os.write(self.master, b"\t\r")
+        self.assertEqual(self.report()[:2], ["fixture fruit-berry ", "1"])
+
     def test_memory_status_and_preview_routes(self):
         self.start()
         self.cases({

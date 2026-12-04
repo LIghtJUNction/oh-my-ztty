@@ -95,7 +95,11 @@ Profiles created before the baseline copy was introduced use the recorded instal
 
 ## Native completion
 
+In the default zrun shell, Tab fills a unique match or opens the candidate list. Use Tab, Shift-Tab, or the arrow keys to move through it. Enter inserts the highlighted candidate. A second Enter runs the command. Escape restores the draft.
+
 Press Tab after a command, an option or a partial value. The suite provides native zsh completion for its tools and their `omztty` entrypoints.
+
+In the Zsh preset, Shift-Tab opens the selection menu directly. Tab and Shift-Tab cycle through the menu, Enter inserts the choice, and Escape closes the menu. Each path completion stops after one completed component.
 
 | Command | Completion |
 | --- | --- |

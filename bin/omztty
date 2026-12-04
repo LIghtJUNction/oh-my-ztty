@@ -31,19 +31,22 @@ Usage: omztty COMMAND [ARGS...]
   info        Show the lightweight native system overview
   memory      Manage memory and Swap through zmem
   doctor      Check installed components and system dependencies
-  version     Show the suite version
+  version     Show the installed suite revision
   update      Update suite [--with-config] or only config [--config-only]
   uninstall   Remove suite-owned files and links
 zmem manages system memory after installation. AI connections start on request.
 EOF
 }
+suite_revision() {
+    if [ -f "$root/ROLLING" ]; then
+        printf 'oh-my-ztty rolling %.12s\n' "$(cat "$root/ROLLING")"
+    else
+        printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"
+    fi
+}
 case "${1:-help}" in
     -h|--help|help) usage; exit 0 ;;
-    -V|--version|version)
-        printf 'oh-my-ztty %s' "$(cat "$root/VERSION")"
-        if [ -f "$root/ROLLING" ]; then printf ' (rolling %.12s)' "$(cat "$root/ROLLING")"; fi
-        printf '\n'
-        exit 0 ;;
+    -V|--version|version) suite_revision; exit 0 ;;
 esac
 cmd=$1; shift
 # Inherit a shared release lock across exec, including external zrun and zsh.
@@ -254,7 +257,7 @@ case "$cmd" in
     ztty) terminal_binary=$(find_system_ztty) || exit $?; suite_socket; exec "$terminal_binary" "$@" ;;
     doctor)
         failed=0
-        printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"
+        suite_revision
         if native=$(find_native_zrun 2>/dev/null); then
             printf 'ok   native zrun %s\n' "$native"
         elif [ "${OMZTTY_SHELL:-zrun}" = zsh ]; then

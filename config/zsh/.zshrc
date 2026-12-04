@@ -49,14 +49,19 @@ bindkey -M viins '^W' omztty-backward-kill-path
 if [[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/options.zsh" ]]; then
     source "${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztty/options.zsh"
 fi
+if [[ ${ZSHARD_COMPLETION:-lazy} != off ]]; then
+    zmodload zsh/complist
+fi
 if [[ -r "$ZSHARD_HOME/zshard.zsh" ]]; then
     source "$ZSHARD_HOME/zshard.zsh"
     if [[ ${OMZTTY_THEME:-ink} == ink && ${ZSHARD_PROMPT:-minimal} != off && -z ${ZSHARD_PROMPT_FUNCTION-} ]]; then
         source "$OMZTTY_ROOT/config/zsh/ink.zsh"
     fi
 else
-    autoload -Uz compinit
-    compinit -D
+    if [[ ${ZSHARD_COMPLETION:-lazy} != off ]]; then
+        autoload -Uz compinit
+        compinit -D
+    fi
     PROMPT='%F{#d4a373}❯%f '
 fi
 source "$OMZTTY_ROOT/config/zsh/completion-style.zsh"
