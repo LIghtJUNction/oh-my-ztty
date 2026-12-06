@@ -41,6 +41,10 @@ class Installation(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def suite_socket(self, generation):
+        terminal = self.terminal.stat()
+        return f"@oh-my-ztty-{os.getuid()}-{generation}-{terminal.st_dev}-{terminal.st_ino}"
+
     def bundle(self, version, warm_exit=0, real_zshard=False, local=None, rolling=None):
         variant = local or rolling
         identity = f"{version}-{variant}" if variant else version
@@ -568,7 +572,7 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         self.assertFalse(legacy_link.is_symlink())
         self.assertFalse((self.base / "current/bin/ztty").exists())
         self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
-                         f"@oh-my-ztty-{os.getuid()}-0.1.1")
+                         self.suite_socket("0.1.1"))
 
     def test_external_native_shell_inherits_release_lock(self):
         self.install()
@@ -634,8 +638,8 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         self.install(first)
         old = (self.base / "current").resolve()
         self.assertIn(f"-local-{sha(first)[:12]}-linux-", old.name)
-        prefix = f"@oh-my-ztty-{os.getuid()}-0.1.0"
-        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), prefix + "-local-" + sha(first)[:12])
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
+                         self.suite_socket(f"0.1.0-local-{sha(first)[:12]}"))
         self.env["OMZTTY_SOCKET"] = "@operator-choice"
         self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), "@operator-choice")
         del self.env["OMZTTY_SOCKET"]
@@ -648,7 +652,8 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
             try:
                 self.install(self.archive)
                 self.assertTrue(local.is_dir())
-                self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), prefix)
+                self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
+                                 self.suite_socket("0.1.0"))
             finally:
                 session.terminate()
         self.install(self.archive)
@@ -714,7 +719,7 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         binary.write_text('#!/bin/sh\nprintf "%s\\n" "$ZTTY_SOCKET" "$@"\n')
         self.env["ZTTY_SOCKET"] = "@unrelated-running-terminal"
         direct = self.cli("ztty", "--version").stdout.splitlines()
-        self.assertEqual(direct[0], f"@oh-my-ztty-{os.getuid()}-0.1.0")
+        self.assertEqual(direct[0], self.suite_socket("0.1.0"))
         self.env["OMZTTY_SOCKET"] = "@suite-test-explicit"
         terminal = self.cli("terminal", "--zsh", "--geometry", "100x28").stdout.splitlines()
         self.assertEqual(terminal[0], "@suite-test-explicit")
