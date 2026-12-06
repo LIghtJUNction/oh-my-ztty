@@ -78,11 +78,13 @@ class MemoryCommands(unittest.TestCase):
     def test_doctor_without_systemd_reports_information(self):
         for name in ["ztty", "ssmcp", "zdot", "zfetch", "zmem", "zsh", "git"]:
             self.program(name, '#!/bin/sh\nprintf "fixture 0.1.0\\n"\n')
+        self.program("zrun", '#!/bin/sh\n[ "$1" = --native-shell-version ] && echo 1\n')
         self.program("uname", '#!/bin/sh\nprintf "Darwin\\n"\n')
         self.program("systemctl", '#!/bin/sh\nprintf "must not be called" >&2\nexit 99\n')
         shard = self.root / "components/zshard"
         shard.mkdir(parents=True)
         (shard / "zshard.zsh").touch()
+        self.env["OMZTTY_ZTTY"] = str(self.bin / "ztty")
         result = self.command("doctor")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("zmem service requires Linux with systemd", result.stdout)

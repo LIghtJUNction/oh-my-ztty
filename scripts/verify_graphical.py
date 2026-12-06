@@ -114,6 +114,8 @@ def main():
         runtime = temp / "runtime"
         runtime.mkdir(mode=0o700)
         env = {key: value for key, value in os.environ.items() if not key.startswith(("XDG_", "ZSHARD_", "OMZTTY_", "ZDOTDIR", "ZTTY_")) and key not in ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"]}
+        if "OMZTTY_ZTTY" in os.environ:
+            env["OMZTTY_ZTTY"] = os.environ["OMZTTY_ZTTY"]
         address = "@oh-my-ztty-test-" + uuid.uuid4().hex
         env.update(HOME=str(home), XDG_DATA_HOME=str(home / ".local/share"),
                    XDG_CONFIG_HOME=str(home / ".config"), XDG_CACHE_HOME=str(home / ".cache"),
@@ -151,7 +153,7 @@ def main():
                 raise RuntimeError("Xvfb returned an invalid display")
             env["DISPLAY"] = ":" + number
             start = time.perf_counter_ns()
-            launcher = subprocess.Popen([str(cli), "terminal", "--name", "oh-my-ztty-verify", "--geometry", "100x28"],
+            launcher = subprocess.Popen([str(cli), "terminal", "--zsh", "--name", "oh-my-ztty-verify", "--geometry", "100x28"],
                                         env=env, cwd=demo, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             owned[launcher.pid] = process_identity(launcher.pid)
             def window():
@@ -252,7 +254,7 @@ def main():
         if live:
             raise RuntimeError("owned application process remained after cleanup")
         report["cleanup"] = "All owned application processes and Xvfb stopped; temporary HOME removed."
-        cases = {"vanilla_zsh": ["zsh", "-df", "-ic", "exit"], "suite_shell": [str(cli), "shell", "-ic", "exit"]}
+        cases = {"vanilla_zsh": ["zsh", "-df", "-ic", "exit"], "suite_shell": [str(cli), "shell", "--zsh", "-ic", "exit"]}
         for command in cases.values():
             for _ in range(5):
                 run(command, env, cwd=demo)

@@ -1,33 +1,37 @@
 # oh-my-ztty
 
-A lean Linux terminal setup built on Project Z: **ztty + zsh + zshard + zrc + zdot + zfetch + ssmcp + zmem**.
+A lean Linux terminal setup built on Project Z: **ztty + zrun + zshard + zrc + zdot + zfetch + ssmcp + zmem**.
 
 [Website](https://lightjunction.github.io/oh-my-ztty/) · [中文](README.zh-CN.md) · [Install guide](docs/installation.md) · [Performance](docs/performance.md) · [0.2.1 workstation report](docs/reports/workspace-0.2.1.md)
 
+On Linux, `omztty shell` and `omztty terminal` open the independent zrun shell. Install a native build of [zrun](https://github.com/LIghtJUNction/zrun) alongside the suite. Use `omztty shell --zsh` or `omztty terminal --zsh` for the Ink zsh preset, plugins and completions. `omztty ai ask` selects that preset directly.
+
 ## Install
 
-### Per-user release
+### Linux installer
 
-Download and inspect the installer, then run it:
+Install `ztty` through your system package manager for the graphical terminal. Download and inspect the suite installer before running it.
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
-~/.local/bin/omztty shell
+omztty shell
 ```
 
-Linux x86_64 and ARM64. Requires system zsh; the graphical terminal uses X11/fontconfig. The bundle includes the Project Z components and a native application configuration profile. The terminal suite installs per user. By default, the installer also uses sudo to set up zmem as the system memory manager; use `--no-memory-manager` for a per-user-only install. Installation is repeatable. Your login shell and existing tools remain available. Runtime and configuration commands need no Rust or Python.
+The installer uses the system package on Arch Linux. On other Linux distributions, use `sh install.sh --user` to install the launcher and presets for your account. Install component tools separately as needed. See the [installation guide](docs/installation.md) for package names and optional integrations.
+
+The dotfile generation commands use Python 3.
 
 ### Arch Linux (AUR)
 
-Install the [oh-my-ztty-bin package](https://aur.archlinux.org/packages/oh-my-ztty-bin) with an AUR helper:
+Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 ```
 
-Use your AUR helper to upgrade the system package. Configuration adoption remains explicit through the commands below. Before removing the package, run `omztty config remove` to restore adopted configurations, then remove it with your package manager. [Installation guide](docs/installation.md#arch-linux-aur) includes the `makepkg` route.
+Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Run `omztty update` to rebuild the current package, or include development packages in regular updates with `yay -Syu --devel`. Configuration adoption remains explicit through the commands below. Before removing the package, run `omztty config remove` to restore adopted configurations, then remove it with your package manager. [Installation guide](docs/installation.md#arch-linux-aur) includes the `makepkg` route.
 
 ## The suite
 
@@ -41,11 +45,11 @@ Use your AUR helper to upgrade the system package. Configuration adoption remain
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | On-demand MCP workspace connection for AI |
 | [zmem](https://github.com/LIghtJUNction/zmem) | System memory pressure, managed background jobs and adaptive Swap |
 
-Development follows each component's latest default branch. Git submodules and `dependencies.lock.json` record the exact sources selected for a build. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
+Rolling packages contain the suite’s scripts and presets. The system package manager or each tool’s standalone installer handles the components and their updates. `BUILD.json` records the suite commit. The [0.2.6 release record](docs/reports/0.2.6/release.zh-CN.md) describes the already published combination. Your Linux distribution supplies zsh. See the [completion reference](docs/completions.md) for command and version coverage.
 
 ## System memory
 
-zmem is the default memory and Swap manager. The installer adopts existing Swap, enables its system service and keeps local policy in `/etc/zmem/zmem.conf`. Subsequent installs preserve that configuration.
+Install zmem independently if you want system memory and Swap management. The suite leaves service setup and local policy to your system.
 
 ```sh
 omztty memory status --json --processes
@@ -54,7 +58,7 @@ omztty memory run --class background -- cargo build
 omztty memory rollback
 ```
 
-Use `omztty memory setup` to enable the bundled manager later. System setup copies zmem to root-owned `/usr/local/bin/zmem`; the service continues independently of the terminal suite. [Memory policy and recovery](site/content/memory.md) explain defaults, workload classes and skipped setup.
+Use `omztty memory setup` to enable an already installed `zmem.service`. [Memory policy and recovery](site/content/memory.md) explain defaults, workload classes and skipped setup.
 
 ## Ink preset
 
@@ -97,13 +101,15 @@ GitHub setup needs `gh auth login --hostname github.com`; commits need your Git 
 
 ### Application configuration
 
+Start with `omztty config init`, then place your application files in `files/` and declare their targets in `profile.zdot`. The commands below start a new profile from an independently installed Ink preset.
+
 ~~~sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 ~~~
 
-One editable profile manages zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Existing configurations are backed up by zdot. After upgrading, run `omztty config refresh` to update defaults you have not changed; your edits and deliberately removed files are preserved. [Configuration and recovery](docs/configuration.md) explains the native editor, application coverage and file locations.
+Ink provides settings for zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display. After upgrading, `omztty config refresh` updates the Ink files you have left unchanged. See [configuration and recovery](docs/configuration.md) for mappings and restoration.
 
 ## Everyday commands
 
@@ -116,7 +122,7 @@ omztty memory          # Inspect memory pressure and Swap
 omztty ai context      # Emit explicit shell context
 omztty ai connect      # Start ssmcp in your workspace
 omztty dot plan --root ~/dotfiles --target "$HOME"  # Preview dotfile changes
-omztty update          # Update a per-user installation
+omztty update          # Follow the rolling package or upstream sources
 omztty uninstall       # Restore configs and remove a per-user installation
 ```
 
@@ -137,10 +143,10 @@ cd oh-my-ztty
 python3 scripts/workspace.py status
 python3 scripts/workspace.py sync
 python3 scripts/workspace.py check
-python3 scripts/build_bundle.py
+make bundle
 ```
 
-`sync` fetches all seven default branches and records their commits and observation times in the schema 2 source lock. After the first full synchronization, `sync zshard` updates one component. The bundle compiles all five native programs from those sources with Cargo's `--locked` option and respects the configured shared target directory.
+`make bundle` packages the suite scripts and presets. Use `workspace.py sync` when developing against the component checkouts.
 
 [Development and release guide](CONTRIBUTING.md) covers local checks, source updates and explicit version publication. [Architecture](docs/architecture.md) describes the runtime boundaries and extension interfaces.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Explicit, user-scoped configuration deployment through the bundled zdot.
+# Explicit, user-scoped configuration deployment through zdot.
 set -eu
 umask 077
 root=${OMZTTY_ROOT:?run this through omztty config}
@@ -11,9 +11,9 @@ die() { printf 'oh-my-ztty config: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
 Usage: omztty config COMMAND
-  init                Copy the bundled Ink defaults into an editable profile
+  init [--ink]        Create an empty profile, or start from the Ink preset
   plan [--json]       Preview the complete home configuration deployment
-  refresh             Update unchanged defaults after a suite upgrade
+  refresh             Update unchanged Ink files after a suite upgrade
   apply [--backup]    Link the profile through zdot; back up conflicts explicitly
   status              Inspect every managed configuration
   remove              Restore the files saved before adoption
@@ -34,10 +34,22 @@ case "$config" in
     *) die 'XDG_CONFIG_HOME must be below HOME for this home deployment' ;;
 esac
 case "/$config_relative/" in */../*|*/./*) die 'XDG_CONFIG_HOME must not contain dot segments' ;; esac
-prepare_profile() {
-    defaults_source="$1/components/zrc/profiles/ink"
+zdot_command() {
+    if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/bin/zdot" ]; then
+        "$root/bin/zdot" "$@"
+    else
+        command -v zdot >/dev/null 2>&1 || die 'install zdot separately and make it available on PATH'
+        zdot "$@"
+    fi
+}
+prepare_ink() {
+    if [ -f "$1/SYSTEM_TOOLS" ]; then
+        defaults_source=${OMZTTY_INK_PROFILE:-/usr/share/project-z/zrc/profiles/ink}
+    else
+        defaults_source="$1/components/zrc/profiles/ink"
+    fi
     defaults_out=$2
-    [ -f "$defaults_source/profile.zdot" ] || die 'this bundle does not include zrc defaults'
+    [ -f "$defaults_source/profile.zdot" ] || die 'install Project Z zrc presets and set OMZTTY_INK_PROFILE to the Ink profile directory'
     mkdir -p -- "$defaults_out"
     cp -R -- "$defaults_source/files" "$defaults_out/files"
     tab=$(printf '\t')
@@ -56,11 +68,6 @@ prepare_profile() {
     target_config=$config_relative
     [ "${layout:-legacy}" != canonical-v1 ] || target_config=.config
     printf 'files/.zshrc\t.zshrc\nfiles/.config/ztty\t%s/ztty\n' "$target_config" >> "$defaults_out/profile.zdot"
-    printf '%s\n' omztty-profile-v1 > "$defaults_out/.omztty-profile"
-    if [ "${layout:-legacy}" = canonical-v1 ]; then
-        printf '%s\n' canonical-v1 > "$defaults_out/.config-layout"
-        printf '%s\n' /.baseline/ /.omztty-target.zdot '/.omztty-target.*' > "$defaults_out/.gitignore"
-    fi
     cp -- "$1/VERSION" "$defaults_out/.suite-version"
 }
 baseline_manifest() (
@@ -100,21 +107,34 @@ regular_profile_file() {
     done
     [ -f "$1" ]
 }
+owned_profile() {
+    [ -d "$profile" ] && [ ! -L "$profile" ] &&
+      [ -f "$profile/.omztty-profile" ] && [ ! -L "$profile/.omztty-profile" ] &&
+      [ "$(cat "$profile/.omztty-profile")" = omztty-profile-v1 ]
+}
+report_existing_profile() {
+    owned_profile || die "preserving an existing, unowned profile: $profile"
+    if [ "$preset" = ink ] && ! regular_profile_file "$profile/.suite-version"; then
+        die "Ink can only initialize a new profile; edit your existing declarations at $profile/profile.zdot"
+    fi
+    printf 'Profile already exists: %s\n' "$profile"
+}
 action=${1:-help}
 [ "$#" -eq 0 ] || shift
 if [ "$action" = sync ]; then
-    exec zsh -df "$root/bin/omztty-sync" "$@"
+    exec zsh -df "${OMZTTY_LIBEXEC:-$root/bin}/omztty-sync" "$@"
 fi
 case "$action" in
     help|-h|--help) usage; exit 0 ;;
     path) [ "$#" -eq 0 ] || die 'path takes no arguments'; printf '%s\n' "$profile"; exit 0 ;;
     init)
-        [ "$#" -eq 0 ] || die 'init takes no arguments'
+        preset=empty
+        if [ "$#" -ne 0 ]; then
+            [ "$#" -eq 1 ] && [ "$1" = --ink ] || die 'init accepts only --ink'
+            preset=ink
+        fi
         if [ -e "$profile" ] || [ -L "$profile" ]; then
-            [ -d "$profile" ] && [ ! -L "$profile" ] &&
-              [ "$(cat "$profile/.omztty-profile" 2>/dev/null)" = omztty-profile-v1 ] ||
-              die "preserving an existing, unowned profile: $profile"
-            printf 'Profile already exists: %s\n' "$profile"
+            report_existing_profile
             exit 0
         fi
         mkdir -p -- "$config/oh-my-ztty"
@@ -123,17 +143,32 @@ case "$action" in
         trap 'exit 130' INT
         trap 'exit 143' HUP TERM
         layout=canonical-v1
-        prepare_profile "$root" "$stage"
-        save_baseline "$stage" "$stage/.baseline"
-        mv -T -- "$stage" "$profile"
-        printf 'Prepared %s\nNext: omztty config plan\nApply: omztty config apply --backup\n' "$profile"
+        printf '%s\n' omztty-profile-v1 > "$stage/.omztty-profile"
+        printf '%s\n' "$layout" > "$stage/.config-layout"
+        printf '%s\n' /.baseline/ /.omztty-target.zdot '/.omztty-target.*' > "$stage/.gitignore"
+        if [ "$preset" = ink ]; then
+            prepare_ink "$root" "$stage"
+            save_baseline "$stage" "$stage/.baseline"
+        else
+            mkdir -- "$stage/files"
+            printf '%s\n' '# Source relative to profile<TAB>destination relative to HOME' \
+                '# Targets under .config/ use XDG_CONFIG_HOME.' > "$stage/profile.zdot"
+        fi
+        mv -T --no-clobber -- "$stage" "$profile"
+        if [ -d "$stage" ]; then
+            report_existing_profile
+        else
+            printf 'Profile: %s\n' "$profile"
+            if [ "$preset" = empty ]; then
+                printf 'Put configuration in files/ and declare targets in profile.zdot.\n'
+            fi
+            printf 'Preview with omztty config plan, then deploy with omztty config apply.\n'
+        fi
         exit 0 ;;
     plan|apply|status|remove|audit|sync|refresh) ;;
     *) usage >&2; exit 2 ;;
 esac
-[ -d "$profile" ] && [ ! -L "$profile" ] &&
-  [ "$(cat "$profile/.omztty-profile" 2>/dev/null)" = omztty-profile-v1 ] ||
-  die 'no owned profile; run omztty config init'
+owned_profile || die 'no owned profile; run omztty config init'
 case "$action" in
     plan) [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --json ]; } || die 'plan accepts only --json' ;;
     apply) [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --backup ]; } || die 'apply accepts only --backup' ;;
@@ -145,6 +180,12 @@ if [ "$action" = refresh ]; then
         [ -f "$profile/.config-layout" ] && [ ! -L "$profile/.config-layout" ] &&
           [ "$(cat "$profile/.config-layout")" = canonical-v1 ] || die 'unrecognized profile config layout'
         layout=canonical-v1
+    fi
+    if [ "$layout" = canonical-v1 ] &&
+       [ ! -e "$profile/.suite-version" ] && [ ! -L "$profile/.suite-version" ] &&
+       [ ! -e "$profile/.baseline" ] && [ ! -L "$profile/.baseline" ]; then
+        printf 'This profile declares its own files. Edit %s to update it.\n' "$profile/profile.zdot"
+        exit 0
     fi
     [ -f "$profile/.suite-version" ] && [ ! -L "$profile/.suite-version" ] ||
       die 'profile has no regular .suite-version baseline'
@@ -159,7 +200,7 @@ if [ "$action" = refresh ]; then
         validate_baseline "$profile/.baseline" "$previous"
         stored_baseline=1
     fi
-    if [ "$previous" = "$version" ]; then
+    if [ "$previous" = "$version" ] && [ ! -f "$root/ROLLING" ]; then
         printf 'Profile baseline is already suite %s.\n' "$version"
         exit 0
     fi
@@ -181,9 +222,10 @@ if [ "$action" = refresh ]; then
     (cd "$root" && sha256sum --quiet -c MANIFEST.sha256) ||
       die "release defaults were modified: $root"
     stage=$(mktemp -d "$config/oh-my-ztty/.refresh.XXXXXXXX")
+    refresh_committed=0
     cleanup_refresh() {
         # Keep the recorded version and baseline paired if publication fails.
-        if [ "$(cat "$profile/.suite-version" 2>/dev/null)" != "$version" ]; then
+        if [ "$refresh_committed" -eq 0 ]; then
             if [ -d "$stage/previous-baseline" ]; then
                 if [ -d "$profile/.baseline" ]; then
                     mv -T -- "$profile/.baseline" "$stage/uncommitted-baseline" || return
@@ -201,10 +243,14 @@ if [ "$action" = refresh ]; then
     if [ "$stored_baseline" -eq 1 ]; then
         cp -R -- "$profile/.baseline" "$stage/old"
     else
-        prepare_profile "$baseline" "$stage/old"
+        prepare_ink "$baseline" "$stage/old"
     fi
-    prepare_profile "$root" "$stage/new"
+    prepare_ink "$root" "$stage/new"
     save_baseline "$stage/new" "$stage/baseline"
+    if [ "$previous" = "$version" ] && diff -qr "$stage/old" "$stage/baseline" >/dev/null; then
+        printf 'Profile defaults are already current.\n'
+        exit 0
+    fi
     (cd "$stage/old" && find files -type f -print | LC_ALL=C sort) > "$stage/old-files"
     (cd "$stage/new" && find files -type f -print | LC_ALL=C sort) > "$stage/new-files"
     cmp -s "$stage/old-files" "$stage/new-files" &&
@@ -255,6 +301,7 @@ if [ "$action" = refresh ]; then
     fi
     mv -T -- "$stage/baseline" "$profile/.baseline"
     mv -Tf -- "$stage/version" "$profile/.suite-version"
+    refresh_committed=1
     printf 'Refreshed defaults from %s to %s: %s updated, %s preserved.\n' "$previous" "$version" "$updated" "$preserved"
     printf 'Existing mappings, deployment backups and personal additions were preserved.\n'
     exit 0
@@ -270,15 +317,18 @@ if [ -e "$profile/.config-layout" ] || [ -L "$profile/.config-layout" ]; then
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
     tab=$(printf '\t')
-    while IFS="$tab" read -r source destination; do
+    while IFS="$tab" read -r source destination || [ -n "$source$destination" ]; do
         case "$source" in ''|'#'*) printf '%s\n' "$source"; continue ;; esac
         case "$destination" in .config/*) destination="$config_relative/${destination#.config/}" ;; esac
         printf '%s\t%s\n' "$source" "$destination"
     done < "$profile/profile.zdot" > "$target_stage"
+    if [ "$action" = apply ] && ! LC_ALL=C grep -qE '^[[:space:]]*[^[:space:]#]' "$target_stage"; then
+        die 'no destinations declared in profile.zdot; use config remove to restore an existing deployment'
+    fi
     mv -f -- "$target_stage" "$profile/$deployment_profile"
 fi
 if [ "$action" = audit ]; then
-    "$root/bin/zdot" status --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile"
+    zdot_command status --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile"
     printf '\nKnown legacy shell locations:\n'
     count=0
     for name in .oh-my-zsh .zim .zimrc .zinit .zplug .zprezto .p10k.zsh .config/starship.toml .local/share/zinit .local/share/antidote; do
@@ -290,4 +340,4 @@ if [ "$action" = audit ]; then
     [ "$count" -ne 0 ] || printf 'No known legacy shell locations remain.\n'
     exit 0
 fi
-exec "$root/bin/zdot" "$action" --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" "$@"
+zdot_command "$action" --root "$profile" --target "$HOME" --state-dir "$state" --profile "$deployment_profile" "$@"

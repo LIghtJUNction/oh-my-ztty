@@ -1,24 +1,24 @@
 # A working terminal setup for Linux
 
-oh-my-ztty gives Linux developers a configured zsh shell and a terminal to run it in. Open a session to get a directory and Git-branch prompt, Tab completion, history suggestions and command highlighting.
+oh-my-ztty opens the native zrun shell in your current terminal or a ztty window. Run `omztty shell --zsh` for the Ink zsh prompt, Tab completion, history suggestions and command highlighting.
 
 Use the shell in your current terminal or open the included ztty window. An optional application profile adds matching Neovim and terminal-tool settings, which you can edit as ordinary configuration files.
 
-The current suite release is **0.2.10** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
+The current suite release is **0.2.20** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
 
 ## Quick start
 
 Install zsh 5.9 or newer and the [required system libraries](installation.md#requirements), then download and run the per-user installer:
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
 ~/.local/bin/omztty shell
 ```
 
 This opens the configured shell in your current terminal. Type `exit` to return to your previous session. Run `~/.local/bin/omztty terminal` to open a new ztty window.
 
-The installer keeps the terminal runtime in your account's data directory and enables zmem as the system memory manager using sudo. Use `--no-memory-manager` when system setup is not needed. Your login shell stays as it is; adopting application configuration is a separate step. The [installation guide](installation.md) covers dependencies, offline installation and the [Arch Linux package](installation.md#arch-linux-aur).
+The installer uses the system package on Arch Linux. On other distributions it builds from the current upstream branches and installs into your account. Use `--user --no-memory-manager` for a user-only build. Your login shell stays as it is; adopting application configuration is a separate step. The [installation guide](installation.md) covers dependencies, offline installation and the [Arch Linux package](installation.md#arch-linux-aur).
 
 ## What you can use
 
@@ -28,16 +28,16 @@ The installer keeps the terminal runtime in your account's data directory and en
 | Edit code | An optional Neovim profile with file search, a shortcut panel, diagnostics and support for installed language servers |
 | Keep a consistent setup | Editable profiles for zsh, ztty, Neovim and everyday terminal tools, with backups when you adopt them |
 | Work with an AI client | Commands to inspect local context, connect the current workspace and put proposed commands into the editing buffer |
-| Manage memory pressure | zmem as the default system manager, with Swap policy, background scopes and JSON status |
+| Manage memory pressure | independently installed zmem, with Swap policy, background scopes and JSON status |
 
 Neovim and other applications are installed separately. The suite supplies their configuration. AI connections and provider requests start when you invoke them.
 
 ## Adopt the application profile
 
-To use the included application settings, create a profile and inspect its plan before applying it:
+To use the included application settings, start a new profile with Ink before running shell setup.
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan
 omztty config apply --backup
 ```
@@ -56,7 +56,7 @@ The profile lives under `~/.config/oh-my-ztty/profile` by default. Edit its file
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | Connects an AI client to a workspace on request |
 | [zmem](https://github.com/LIghtJUNction/zmem) | Manages system memory pressure and Swap, with an AI-readable interface |
 
-The source lock records the exact component commits selected for each suite release. The [release page](https://github.com/LIghtJUNction/oh-my-ztty/releases/latest) provides published bundles and checksums. See [configuration](configuration.md#completion) for completion behavior.
+The suite package records its own commit. System packages and independent installers own component updates. The [release page](https://github.com/LIghtJUNction/oh-my-ztty/releases/latest) provides published bundles and checksums. See [configuration](configuration.md#completion) for completion behavior.
 
 ## Next steps
 

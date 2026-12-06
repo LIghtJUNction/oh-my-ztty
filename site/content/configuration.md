@@ -1,8 +1,6 @@
 # Configuration
 
-Keep your shell, editor and terminal-tool settings in one editable profile. `omztty config` copies the included defaults into your configuration directory and links them into place, with backups for existing files.
-
-The included Ink profile comes from zrc. zdot handles the file links and restoration; you edit the application files directly.
+Keep your shared shell settings and declared application files in one editable profile. zdot previews changes, creates links and can restore saved originals.
 
 ## Set up shell configuration
 
@@ -20,10 +18,19 @@ omztty rc check
 
 The [shell, PATH and environment guide](shell.md) explains each command, the exact file locations, manual editing, version history and when changes take effect. Adopting the complete application profile below is a separate choice.
 
-## Adopt the defaults
+## Declare application files
 
 ```sh
 omztty config init
+omztty config path
+```
+
+Put sources in `files/` and declare each target in `profile.zdot`, with one tab between the source and destination. For example, `files/bat.conf` can map to `.config/bat/config`. Destinations under `.config/` follow `XDG_CONFIG_HOME`. Run `omztty config plan` to review the declarations and `omztty config apply` to deploy them. Add `--backup` when you want to save existing files before replacing them.
+
+To start with the bundled Ink defaults, create a new profile with Ink before running shell setup.
+
+```sh
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
@@ -31,7 +38,7 @@ omztty config status
 
 Open a new zsh session after adoption. Your account's login shell is unchanged. `--backup` saves existing application configurations so you can restore them with `omztty config remove`.
 
-The profile covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Application installation is separate.
+Ink covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Application installation is separate.
 
 | Location | Purpose |
 | --- | --- |
@@ -57,7 +64,7 @@ Before Git is enabled, `omztty rc backups` and `omztty rc restore BACKUP_ID` man
 
 ## Refresh defaults after an upgrade
 
-Update the suite with `omztty update` for a per-user installation, or `yay -Syu oh-my-ztty-bin` for the AUR package. Then refresh its defaults:
+After `omztty update`, an Ink profile can refresh its shipped defaults:
 
 ```sh
 omztty config refresh
@@ -121,7 +128,7 @@ omztty config remove
 
 `remove` uses the saved manifest, checks link ownership and restores originals. A destination replaced outside zdot is preserved and reported. To change manifest mappings, remove the deployment, edit the manifest and apply it again.
 
-For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-bin`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
+For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-git`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
 
 ## Configuration files
 

@@ -40,14 +40,37 @@ class ConfigPortability(unittest.TestCase):
         self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin",
                     "XDG_CONFIG_HOME": str(self.config), "XDG_STATE_HOME": str(self.home / "state")}
 
-    def cli(self, *args):
+    def cli(self, *args, ok=True):
         result = subprocess.run(["sh", str(self.suite / "bin/omztty"), "config", *args],
                                 env=self.env, capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result
 
-    def test_new_profile_is_portable_and_resolves_local_targets(self):
+    def test_empty_profile_needs_no_shipped_files_and_only_deploys_declared_targets(self):
+        shutil.rmtree(self.suite / "components")
         self.cli("init")
+        profile = self.config / "oh-my-ztty/profile"
+        self.assertEqual(list((profile / "files").iterdir()), [])
+        self.assertFalse((profile / ".baseline").exists())
+        self.assertFalse((profile / ".suite-version").exists())
+        self.assertIn("no destinations declared", self.cli("apply", ok=False).stderr)
+        manifest = profile / "profile.zdot"
+        (profile / "files/settings").write_text("custom configuration\n")
+        with manifest.open("a") as output:
+            output.write("files/settings\t.config/example")
+        original = manifest.read_bytes()
+        self.cli("init")
+        self.cli("init", "--ink", ok=False)
+        self.cli("refresh")
+        plan = json.loads(self.cli("plan", "--json").stdout)
+        self.assertEqual(
+            [line for line in plan["manifest"].splitlines() if not line.startswith("#")],
+            ["files/settings\tcustom/config/example"],
+        )
+        self.assertEqual(manifest.read_bytes(), original)
+
+    def test_new_ink_profile_is_portable_and_resolves_local_targets(self):
+        self.cli("init", "--ink")
         profile = self.config / "oh-my-ztty/profile"
         canonical = (profile / "profile.zdot").read_bytes()
         self.assertIn(b"files/.config/nvim\t.config/nvim", canonical)
@@ -61,7 +84,7 @@ class ConfigPortability(unittest.TestCase):
             self.assertEqual(result["args"][result["args"].index("--profile") + 1], ".omztty-target.zdot")
 
     def test_cloned_profile_uses_second_machine_xdg_without_git_diff(self):
-        self.cli("init")
+        self.cli("init", "--ink")
         original = self.config / "oh-my-ztty/profile"
         second_home = self.base / "second home"
         second_home.mkdir()
@@ -77,7 +100,7 @@ class ConfigPortability(unittest.TestCase):
         self.assertEqual((restored / "profile.zdot").read_bytes(), canonical)
 
     def test_legacy_profile_keeps_existing_manifest_and_journal_namespace(self):
-        self.cli("init")
+        self.cli("init", "--ink")
         profile = self.config / "oh-my-ztty/profile"
         (profile / ".config-layout").unlink()
         manifest = profile / "profile.zdot"

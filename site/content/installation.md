@@ -1,40 +1,15 @@
 # Installation
 
-Choose a per-user release installation or the Arch Linux package. Both provide the same suite commands; use the matching update and removal instructions below.
+The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install ztty through the system package manager for graphical sessions, and install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell. Use `omztty shell --zsh` to use system zsh.
 
-The bundle includes the terminal, shell framework and configuration tools. You need system zsh and the libraries listed below. Installing a release and managing its configuration require neither Rust nor Python.
-
-## Requirements
-
-| Requirement | Supported configuration |
-| --- | --- |
-| Operating system | Linux x86_64 or ARM64 |
-| Shell | System zsh 5.9 or newer |
-| Default memory manager | Linux cgroup v2, systemd, util-linux and administrator access; Btrfs also uses btrfs-progs |
-| Optional editor profile | Neovim 0.11 or newer, installed separately |
-| Private GitHub profile sync | Git and the optional GitHub CLI (`gh`) |
-| Graphical terminal session | X11 or XWayland |
-| Graphics libraries | X11, Xrender, Xft, Fontconfig, Wayland, xkbcommon, FreeType, HarfBuzz, EGL and GLES |
-| Binary ABI | glibc 2.34 or newer and libgcc for ztty and ssmcp |
-
-The ztty 0.5.2 binary needs the listed graphics libraries even when you select the X11 backend. The release workflow targets Ubuntu 24.04 for both architectures. Other distributions also need compatible libraries.
-
-Install Neovim, other applications and language servers separately when you want to use their profiles.
-
-On Ubuntu 24.04, install the basic dependencies with:
-
-```sh
-sudo apt-get install zsh git curl libx11-6 libxrender1 libxft2 libfontconfig1 \
-  libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 \
-  libfreetype6 libharfbuzz0b libegl1 libgles2 libgcc-s1
-```
+Install `ssmcp` (or `ssmcp-bin`) for MCP connections and `zfetch-project-z` (or `zfetch-project-z-bin`) for system information on Arch. The launcher resolves those commands, zdot and zmem through PATH. For richer zsh integration, install Project Z [zshard](https://github.com/LIghtJUNction/zshard) separately and set `ZSHARD_HOME` if its files are outside `/usr/share/zshard`. The zsh preset otherwise uses native zsh completion. For `config init --ink` and `config refresh`, install [Project Z zrc](https://github.com/LIghtJUNction/zrc) profiles and set `OMZTTY_INK_PROFILE` to the directory containing `profile.zdot` if the profile is outside `/usr/share/project-z/zrc/profiles/ink`. Profile deployment needs standalone [zdot](https://github.com/LIghtJUNction/zdot).
 
 ## Arch Linux (AUR)
 
-Install the [oh-my-ztty-bin package](https://aur.archlinux.org/packages/oh-my-ztty-bin) with an AUR helper:
+Install the [oh-my-ztty-git package](https://aur.archlinux.org/packages/oh-my-ztty-git) with an AUR helper:
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 omztty shell
 ```
@@ -42,18 +17,18 @@ omztty shell
 With Git and Arch's `base-devel` tools installed, the package can also be built directly:
 
 ```sh
-git clone https://aur.archlinux.org/oh-my-ztty-bin.git
-cd oh-my-ztty-bin
+git clone https://github.com/LIghtJUNction/oh-my-ztty.git
+cd oh-my-ztty/packaging/aur/oh-my-ztty-git
 makepkg -si
 ```
 
-The package installs prebuilt release binaries under `/usr/lib/oh-my-ztty` and provides `/usr/bin/omztty`. Update it through your AUR helper:
+Pacman owns the launcher at `/usr/bin/omztty` and presets under `/usr/share/oh-my-ztty`. Upgrading removes the old private `/usr/lib/oh-my-ztty/bin`. Accept the replacement prompt if migrating from `oh-my-ztty-bin`. Update directly with `omztty update` or include development packages in regular updates:
 
 ```sh
-yay -Syu oh-my-ztty-bin
+yay -Syu --devel
 ```
 
-If you adopted the application profile, run `omztty config refresh` after upgrading. This updates defaults you have not changed. Use the package manager to remove the runtime; `omztty update` and `omztty uninstall` are for per-user installations.
+If you adopted the application profile, run `omztty config refresh` after upgrading. This updates defaults you have not changed. Use the package manager to remove the runtime.
 
 If an older per-user installation is also on your PATH, use `/usr/bin/omztty` to select the package explicitly.
 
@@ -61,20 +36,20 @@ Restore adopted configurations before removing the package:
 
 ```sh
 omztty config remove
-sudo pacman -R oh-my-ztty-bin
+sudo pacman -R oh-my-ztty-git
 ```
 
-## Install a release
+## Install per user
 
 Use the installer to keep the suite under your own account. Download it as a file, then run it:
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
-sh install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
+sh install.sh --user
 ~/.local/bin/omztty doctor
 ```
 
-The installer downloads the archive for your architecture, verifies its SHA-256 and file manifest, then installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`.
+The installer packages the current suite scripts, verifies the archive, then installs under `${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty`.
 
 Commands go into `~/.local/bin` by default. You can use the absolute launcher path to initialize configuration and save its PATH entry:
 
@@ -90,21 +65,11 @@ Open a new zsh session to load it. For the current shell, add the directory once
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-An unrelated existing `omztty` executable stops installation. Existing tools with other names are preserved; the `omztty` launcher selects its bundled components explicitly.
+An unrelated existing `omztty` executable stops installation. The installer links `omztty` and removes legacy tool symlinks it owns.
 
 ## System memory manager
 
-The release installer enables zmem by default using sudo. zmem adopts existing Swap, installs a root-owned executable at `/usr/local/bin/zmem`, and keeps the system policy in `/etc/zmem/zmem.conf`. Existing configuration is preserved during upgrades.
-
-```sh
-omztty memory status --json --processes
-omztty memory plan --json
-omztty memory run --class background -- cargo build
-```
-
-For a per-user-only install or a machine without systemd, run `sh install.sh --no-memory-manager`. This skips system setup and remembers the choice on subsequent updates. It leaves an existing manager running. `omztty memory setup` enables the bundled zmem immediately; `omztty update --memory-manager` also records the choice for future updates.
-
-Use `omztty memory rollback` to restore the previous managers and configuration. The system service remains installed when the per-user terminal suite is removed; its independent recovery command is `sudo /usr/local/bin/zmem rollback`.
+Install zmem independently for memory and Swap management. `omztty memory status` queries the installed tool. Use `omztty memory setup` to enable an existing `zmem.service`. For an explicit per-user installation that also enables the existing service, run `sh install.sh --user --memory-manager`.
 
 See [memory policy and recovery](memory.md) for defaults, workload classes and AI output.
 
@@ -150,10 +115,10 @@ Once the profile has its own Git repository, shared shell changes made by these 
 
 ## Adopt the default workspace
 
-The optional profile adds the suite's zsh, terminal and editor defaults to your home configuration. Create it, inspect the planned changes, then apply it:
+Ink provides the suite's zsh, terminal and editor defaults. To use Ink, initialize a new profile before running shell setup, then inspect and apply it.
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
@@ -169,7 +134,7 @@ Personal completion files belong in `${XDG_CONFIG_HOME:-$HOME/.config}/oh-my-ztt
 
 ## System overview
 
-Run `omztty info` to display system information through the bundled zfetch utility. `omztty zfetch` invokes the same tool directly. The shell does not run it automatically.
+Run `omztty info` to display system information through the installed zfetch utility. `omztty zfetch` invokes the same tool directly. The shell does not run it automatically.
 
 ## Install options
 
@@ -187,10 +152,10 @@ Personal shell configuration belongs outside the release directory. See [configu
 
 ## Offline installation
 
-Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.10).
+Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.20).
 
 ```sh
-sh install.sh --from ./oh-my-ztty-0.2.10-linux-x86_64.tar.gz
+sh install.sh --from ./oh-my-ztty-0.2.20-linux-x86_64.tar.gz
 ```
 
 Use the aarch64 archive on ARM64. If you have already obtained the digest from the release record, the installer's `--sha256` option can supply it instead of a sidecar file.
@@ -223,7 +188,7 @@ omztty update --desktop
 
 Updates retain the desktop-entry choice saved by your last successful installation. Either option above changes that choice after the update succeeds.
 
-Each version has its own directory. A `current` link selects the active version, and completion caches are separated by release.
+A `current` link selects the active suite runtime. Updates remove unused verified runtimes and preserve any runtime still referenced by live processes or a profile baseline.
 
 Before activation, the installer prepares an audited completion cache. A failed preparation leaves the previous version active. Reinstalling the same archive verifies the existing files; it preserves and reports an installed version that has been modified.
 

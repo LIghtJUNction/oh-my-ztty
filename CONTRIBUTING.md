@@ -14,7 +14,7 @@ python3 scripts/workspace.py check
 
 Development uses Git, Python 3, make, zsh and a current Rust toolchain. Installation from a release does not require Rust or Python. Run checks locally after changing the relevant component. Manual validation workflows are available; routine pushes do not run a duplicate test matrix.
 
-`workspace.py check` runs the zshard, zdot, zrc, zfetch and zmem checks, followed by the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their component repositories; the bundle build compiles their actual programs for integration verification.
+`workspace.py check` runs the zshard, zdot, zrc, zfetch and zmem checks, followed by the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their component repositories; integration runs use separately installed commands.
 
 ## Change one component
 
@@ -57,15 +57,13 @@ Use `workspace.py status --json` when an agent or script needs machine-readable 
 ## Build and verify the bundle
 
 ```sh
-python3 scripts/build_bundle.py
+make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-The build verifies all seven source checkouts and every nested submodule against their recorded commits. It rejects uninitialized submodules and uncommitted files even when nested Git ignore settings hide them from the parent repository. It then compiles ztty, ssmcp, zdot, zfetch and zmem with `cargo build --locked --release`. ztty enables its Wayland feature; ssmcp's JavaScript helper and all component licenses come from the same source checkouts. The build records source commits, default branches and the lock's synchronization time in `BUILD.json`.
+`make bundle` packages the current suite scripts and records the suite commit in `BUILD.json`. The Arch recipe installs `omztty` in `/usr/bin`, its private helpers in `/usr/lib/oh-my-ztty`, and presets in `/usr/share/oh-my-ztty`. The build needs neither component source trees nor native compilation. The release builder accepts `--arch aarch64` or `--arch x86_64` to retain the installer’s archive naming.
 
-Cargo uses the existing user configuration and `CARGO_TARGET_DIR`, including a shared target directory when configured. Native builds reuse Cargo's normal release outputs. `--arch aarch64` or `--arch x86_64` selects the bundle architecture; a different host architecture requires the corresponding Rust target, linker and system libraries. Each executable's ELF architecture is checked before packaging.
-
-Source compilation needs the development packages listed in [the release workflow](.github/workflows/release.yml), including X11, Fontconfig, FreeType, HarfBuzz, EGL/GLES, Wayland and xkbcommon. The build uses the recorded source lock; run `workspace.py sync` when selecting newer inputs. Run the smoke and graphical checks on the assembled archive before a formal release.
+The system package supplies ztty. The [release workflow](.github/workflows/release.yml) also builds ztty separately for graphical acceptance. Run smoke and graphical checks on the assembled archive before a formal release.
 
 ## Bump and publish
 
@@ -83,11 +81,11 @@ From a clean, validated `main` branch, the release form checks, commits, tags an
 python3 scripts/bump.py patch --release
 ```
 
-Tag workflows publish versioned artifacts. Synchronize component sources, validate the assembled bundle, then bump oh-my-ztty when preparing a release. The source update itself leaves published releases unchanged; [0.2.6's record](docs/reports/0.2.6/release.zh-CN.md) describes that already shipped combination.
+Tag workflows publish versioned artifacts. Validate the packaged launcher, then bump oh-my-ztty when preparing a release. The source update itself leaves published releases unchanged; [0.2.6's record](docs/reports/0.2.6/release.zh-CN.md) describes that already shipped combination.
 
 ## Release record
 
-A release needs its exact source lock, seven gitlinks, successful local tests, archive checksums and an installation lifecycle check. Use `--no-memory-manager` for temporary-home bundle tests; system adoption has its own zmem acceptance gate. Exercise install twice, start the preset shell, run the native tools and both boot-report entrypoints, and uninstall in a temporary home. The graphical check also executes the boot report in the preset shell and captures its terminal output. Keep pre-existing commands and unrelated files in that test.
+A release needs local tests, archive checksums and an installation lifecycle check. Verify repeat installation, external command resolution, shell startup and uninstallation in a temporary home. Keep system package upgrade and component-specific acceptance separate from the release archive smoke test.
 
 Record benchmarks with source revisions, OS and CPU, warm-up policy, samples and units. Report shell startup separately from first completion and terminal memory. Keep text measurements and artifact links in `docs/reports/`; store generated screenshots and release archives outside Git.
 

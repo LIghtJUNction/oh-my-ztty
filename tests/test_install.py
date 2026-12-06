@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -33,14 +32,24 @@ class Installation(unittest.TestCase):
                         XDG_CACHE_HOME=str(self.home / ".cache"),
                         XDG_STATE_HOME=str(self.home / ".local/state"))
         (self.home / ".zshrc").write_text("print UNWANTED_USER_RC\n")
+        self.terminal = self.work / "system-ztty"
+        self.terminal.write_text('#!/bin/sh\nif [ "$1" = --test-socket ]; then echo "$ZTTY_SOCKET"; fi\n')
+        self.terminal.chmod(0o755)
+        self.env["OMZTTY_ZTTY"] = str(self.terminal)
         self.archive = self.bundle("0.1.0")
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def bundle(self, version, warm_exit=0, real_zshard=False):
-        stage = self.work / ("stage-" + version) / "oh-my-ztty"
+    def bundle(self, version, warm_exit=0, real_zshard=False, local=None, rolling=None):
+        variant = local or rolling
+        identity = f"{version}-{variant}" if variant else version
+        stage = self.work / ("stage-" + identity) / "oh-my-ztty"
         stage.mkdir(parents=True)
+        if local:
+            (stage / "LOCAL-PROVENANCE.json").write_text(json.dumps({"source": local}))
+        if rolling:
+            (stage / "ROLLING").write_text(rolling + "\n")
         for rel in ["install.sh", "uninstall.sh", "bin/omztty", "bin/zshard",
                     "bin/omztty-config", "bin/omztty-manage", "bin/omztty-setup", "bin/omztty-sync",
                     "config/zsh/settings-lib.zsh", "config/zsh/settings.zsh",
@@ -74,9 +83,11 @@ class Installation(unittest.TestCase):
                 shutil.copytree(ROOT / "components/zshard" / directory, shard / directory,
                                 dirs_exist_ok=True)
             shutil.copytree(ROOT / "packaging/completions", stage / "packaging/completions")
-        for name in ["ztty", "ssmcp", "zdot", "zfetch"]:
+        for name in ["ssmcp", "zdot", "zfetch"]:
             executable = stage / "bin" / name
-            executable.write_text(f"#!/bin/sh\nprintf '{name} fixture\\n'\n")
+            executable.write_text(f"#!/bin/sh\n"
+                                  'if [ "$1" = --test-socket ]; then echo "$ZTTY_SOCKET"; exit; fi\n'
+                                  f"printf '{name} fixture\\n'\n")
             executable.chmod(0o755)
         memory = stage / "bin/zmem"
         memory.write_text(
@@ -90,7 +101,7 @@ class Installation(unittest.TestCase):
         memory.chmod(0o755)
         lines = [f"{sha(p)}  {p.relative_to(stage)}" for p in sorted(stage.rglob("*")) if p.is_file()]
         (stage / "MANIFEST.sha256").write_text("\n".join(lines) + "\n")
-        archive = self.work / f"oh-my-ztty-{version}.tar.gz"
+        archive = self.work / f"oh-my-ztty-{identity}.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(stage, arcname="oh-my-ztty")
         archive.with_name(archive.name + ".sha256").write_text(f"{sha(archive)}  {archive.name}\n")
@@ -188,28 +199,28 @@ class Installation(unittest.TestCase):
         self.assertTrue((self.home / "memory-sudo-args").exists())
         self.assertEqual((self.base / ".memory-manager-enabled").read_text(), "1\n")
 
+    def test_rolling_builds_can_replace_one_another_with_the_same_version(self):
+        first, second = "a" * 40, "b" * 40
+        self.install(self.bundle("0.1.0", rolling=first))
+        old = (self.base / "current").resolve()
+        socket = self.cli("ztty", "--test-socket").stdout
+        self.install(self.bundle("0.1.0", rolling=second))
+        self.assertIn(second[:12], self.cli("version").stdout)
+        self.assertNotEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        self.assertFalse(old.exists())
+
     def serve_update(self, version, archive):
-        """Serve only the expected release URLs through a local curl stub."""
+        """Supply the rolling bootstrap and a local source-build fixture."""
         downloads = self.work / "downloads"
         downloads.mkdir()
         installer = downloads / "install.sh"
-        installer.write_text(re.sub(r"(?m)^VERSION=\S+$", "VERSION=" + version,
-                                    (ROOT / "install.sh").read_text()))
-        installer_digest = installer.with_name("install.sh.sha256")
-        installer_digest.write_text(f"{sha(installer)}  install.sh\n")
+        shutil.copy2(ROOT / "install.sh", installer)
         asset = downloads / f"oh-my-ztty-{version}-linux-{os.uname().machine}.tar.gz"
         shutil.copy2(archive, asset)
         asset_digest = asset.with_name(asset.name + ".sha256")
         asset_digest.write_text(f"{sha(asset)}  {asset.name}\n")
-        release_url = "https://github.com/LIghtJUNction/oh-my-ztty/releases"
-        installer_url = release_url + "/latest/download/install.sh"
-        asset_url = release_url + f"/download/v{version}/{asset.name}"
-        sources = {
-            installer_url: str(installer),
-            installer_url + ".sha256": str(installer_digest),
-            asset_url: str(asset),
-            asset_url + ".sha256": str(asset_digest),
-        }
+        installer_url = "https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh"
+        sources = {installer_url: str(installer)}
         mapping = downloads / "urls.json"
         mapping.write_text(json.dumps(sources))
         fake_bin = self.work / "fake-bin"
@@ -225,6 +236,30 @@ if len(urls) != 1 or urls[0] not in sources or args.count("-o") != 1:
 shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
 """)
         curl.chmod(0o755)
+        git = fake_bin / "git"
+        git.write_text(f"#!{sys.executable}\n" + """import os, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args[:-1] != ['clone', '--depth=1', '--branch', 'main',
+                 'https://github.com/LIghtJUNction/oh-my-ztty.git']:
+    raise SystemExit('unexpected git invocation: ' + repr(args))
+source = Path(args[-1])
+(source / 'scripts').mkdir(parents=True)
+(source / 'VERSION').write_text(os.environ['OMZTTY_TEST_VERSION'] + '\\n')
+(source / 'scripts/build_bundle.py').write_text('''import os, shutil, sys
+from pathlib import Path
+asset = Path(os.environ['OMZTTY_TEST_ASSET'])
+out = Path(sys.argv[sys.argv.index("--output") + 1])
+shutil.copy2(asset, out / asset.name)
+shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
+''')
+""")
+        git.chmod(0o755)
+        cargo = fake_bin / "cargo"
+        cargo.write_text("#!/bin/sh\nexit 99\n")
+        cargo.chmod(0o755)
+        self.env["OMZTTY_TEST_VERSION"] = version
+        self.env["OMZTTY_TEST_ASSET"] = str(asset)
         self.env["OMZTTY_TEST_FETCH_MAP"] = str(mapping)
         self.env["PATH"] = str(fake_bin) + os.pathsep + self.env["PATH"]
 
@@ -242,7 +277,7 @@ shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
         self.assertEqual(current_inode, (self.base / "current").lstat().st_ino)
         self.assertEqual(first, (self.base / "current").resolve())
         self.assertEqual(foreign.read_text(), "user-owned")
-        result = self.cli("shell", "-ic", 'print -rl -- "$ZSHARD_TEST" "$ZSHARD_CACHE_DIR" "$ZDOTDIR"')
+        result = self.cli("shell", "--zsh", "-ic", 'print -rl -- "$ZSHARD_TEST" "$ZSHARD_CACHE_DIR" "$ZDOTDIR"')
         self.assertIn("loaded", result.stdout)
         expected_cache = self.home / ".cache/oh-my-ztty/zshard" / first.name
         expected_zdotdir = first / "config/zsh"
@@ -301,7 +336,7 @@ shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
         command = 'zshard complete || exit; print -r -- "$_ZSHARD_COMPLETION_READY"'
         if completion:
             command += '; print -r -- "$_comps[omztty-cache-test]"'
-        result = self.cli("shell", "-ic", command)
+        result = self.cli("shell", "--zsh", "-ic", command)
         self.assertEqual(result.stdout.splitlines(), ["1"] + ([completion] if completion else []))
         self.assertEqual(snapshot(), prepared,
                          "first completion must reuse the prepared bytes and mtime")
@@ -352,11 +387,13 @@ shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
 
     def test_update_preserves_desktop_choice_and_accepts_overrides(self):
         self.install(desktop=False)
+        old = (self.base / "current").resolve()
         self.serve_update("0.1.1", self.bundle("0.1.1"))
         desktop = self.data / "applications/oh-my-ztty.desktop"
         preference = self.base / ".desktop-enabled"
         self.cli("update")
         self.assertIn("0.1.1", self.cli("version").stdout)
+        self.assertFalse(old.exists())
         self.assertFalse(desktop.is_symlink())
         self.assertEqual(preference.read_text(), "0\n")
         self.cli("update", "--desktop")
@@ -497,12 +534,161 @@ shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
         broken = self.bundle("0.1.1", warm_exit=12)
         result = self.install(broken, ok=False)
         self.assertIn("completion cache preparation failed", result.stderr)
+        self.assertEqual(len(list((self.base / "releases").iterdir())), 1)
         self.assertEqual(os.readlink(self.base / "current"), previous)
         self.assertIn("0.1.0", self.cli("version").stdout)
 
+    def test_rolling_install_preserves_live_release_then_prunes_on_repeat(self):
+        self.install()
+        old = (self.base / "current").resolve()
+        newer = self.bundle("0.1.1")
+        with subprocess.Popen(["sleep", "120"], cwd=old / "bin") as session:
+            try:
+                self.install(newer)
+                self.assertTrue((old / "bin/ssmcp").is_file())
+            finally:
+                session.terminate()
+        self.install(newer)
+        self.assertFalse(old.exists())
+        self.assertEqual(list((self.base / "releases").iterdir()), [(self.base / "current").resolve()])
+
+    def test_migrates_managed_terminal_link_without_installing_a_private_binary(self):
+        self.install()
+        old = (self.base / "current").resolve()
+        bundled = old / "bin/ztty"
+        shutil.copy2(self.terminal, bundled)
+        manifest = old / "MANIFEST.sha256"
+        with manifest.open("a") as stream:
+            stream.write(f"{sha(bundled)}  bin/ztty\n")
+        legacy_link = self.bindir / "ztty"
+        legacy_link.symlink_to(self.base / "current/bin/ztty")
+
+        self.install(self.bundle("0.1.1"))
+        self.assertFalse(old.exists())
+        self.assertFalse(legacy_link.is_symlink())
+        self.assertFalse((self.base / "current/bin/ztty").exists())
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
+                         f"@oh-my-ztty-{os.getuid()}-0.1.1")
+
+    def test_external_native_shell_inherits_release_lock(self):
+        self.install()
+        old = (self.base / "current").resolve()
+        native = self.bindir / "zrun"
+        native.write_text("#!/bin/sh\n"
+                          "if [ \"$1\" = --native-shell-version ]; then echo 1; exit; fi\n"
+                          "unset OMZTTY_ROOT\ncat <&8\nexec sleep 120\n")
+        native.chmod(0o755)
+        newer = self.bundle("0.1.1")
+        user_input = self.work / "fd8"
+        user_input.write_text("ready\n")
+        args = ["sh", "-c", 'exec 8<"$1"; exec "$2" shell', "sh", user_input, self.bindir / "omztty"]
+        with subprocess.Popen(args, env=self.env, stdout=subprocess.PIPE, text=True) as shell:
+            try:
+                self.assertEqual(shell.stdout.readline(), "ready\n")
+                self.install(newer)
+                self.assertTrue(old.is_dir())
+            finally:
+                shell.terminate()
+        self.install(newer)
+        self.assertFalse(old.exists())
+
+    def test_environment_only_reference_preserves_an_external_shell(self):
+        self.install()
+        old = (self.base / "current").resolve()
+        newer = self.bundle("0.1.1")
+        for env in ({"OMZTTY_ROOT": str(old)}, {"PATH": self.env["PATH"] + os.pathsep + str(old / "bin")}):
+            with self.subTest(env=list(env)), subprocess.Popen(["sleep", "120"], env={**self.env, **env}) as session:
+                try:
+                    self.install(newer)
+                    self.assertTrue(old.is_dir())
+                finally:
+                    session.terminate()
+        self.install(newer)
+        self.assertFalse(old.exists())
+
+    def test_rolling_cleanup_preserves_modified_extra_unowned_and_symlinked(self):
+        self.install()
+        original = (self.base / "current").resolve()
+        for index, kind in enumerate(("modified", "extra", "empty", "unowned", "symlink"), start=1):
+            archive = self.bundle(f"0.3.{index}")
+            self.install(archive)
+            candidate = (self.base / "current").resolve()
+            if kind == "modified":
+                (candidate / "config/zmem/zmem.conf").write_text("personal")
+            elif kind == "extra":
+                (candidate / "personal").write_text("keep")
+            elif kind == "empty":
+                (candidate / "personal").mkdir()
+            elif kind == "unowned":
+                (candidate / ".archive-sha256").unlink()
+            else:
+                (candidate / "personal").symlink_to(self.home)
+        self.install(self.bundle("0.4.0"))
+        self.assertFalse(original.exists())
+        for candidate in (self.base / "releases").glob("0.3.*"):
+            self.assertTrue((candidate / "bin/ssmcp").is_file())
+        self.assertEqual(len(list((self.base / "releases").glob("0.3.*"))), 5)
+
+    def test_local_release_allows_same_version_official_update_and_separate_broker(self):
+        first = self.bundle("0.1.0", local="one")
+        self.install(first)
+        old = (self.base / "current").resolve()
+        self.assertIn(f"-local-{sha(first)[:12]}-linux-", old.name)
+        prefix = f"@oh-my-ztty-{os.getuid()}-0.1.0"
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), prefix + "-local-" + sha(first)[:12])
+        self.env["OMZTTY_SOCKET"] = "@operator-choice"
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), "@operator-choice")
+        del self.env["OMZTTY_SOCKET"]
+        second = self.bundle("0.1.0", local="two")
+        self.install(second)
+        local = (self.base / "current").resolve()
+        self.assertEqual(local.name, f"0.1.0-local-{sha(second)[:12]}-linux-{os.uname().machine}")
+        self.assertFalse(old.exists())
+        with subprocess.Popen(["sleep", "120"], cwd=local) as session:
+            try:
+                self.install(self.archive)
+                self.assertTrue(local.is_dir())
+                self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), prefix)
+            finally:
+                session.terminate()
+        self.install(self.archive)
+        current = (self.base / "current").resolve()
+        self.assertEqual(current.name, "0.1.0-linux-" + os.uname().machine)
+        self.assertEqual(list((self.base / "releases").iterdir()), [current])
+
+    def test_local_pruning_preserves_ambiguous_profile_unowned_and_misnamed_releases(self):
+        local_archive = self.bundle("0.1.0", local="build")
+        self.install(local_archive)
+        local = (self.base / "current").resolve()
+        bad = local.with_name(local.name.replace(sha(local_archive)[:12], "012345678901"))
+        shutil.copytree(local, bad)
+        profile = Path(self.env["XDG_CONFIG_HOME"]) / "oh-my-ztty/profile"
+        profile.mkdir(parents=True)
+        (profile / ".suite-version").write_text("0.1.0\n")
+        self.install(self.archive)
+        self.assertTrue((local / "bin/ssmcp").is_file())
+        (local / ".archive-sha256").unlink()
+        (profile / ".suite-version").unlink()
+        self.install(self.archive)
+        for protected in [bad, local]:
+            self.assertTrue((protected / "bin/ssmcp").is_file())
+
+    def test_parallel_installs_activate_one_complete_release(self):
+        self.install()
+        archives = [self.bundle(v) for v in ("0.6.1", "0.6.2")]
+        jobs = [subprocess.Popen(["sh", str(ROOT / "install.sh"), "--from", str(archive),
+                                  "--no-memory-manager"], env=self.env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE) for archive in archives]
+        for job in jobs:
+            _, stderr = job.communicate(timeout=30)
+            self.assertEqual(job.returncode, 0, stderr)
+        current = (self.base / "current").resolve()
+        self.assertIn((current / "VERSION").read_text().strip(), ("0.6.1", "0.6.2"))
+        self.assertEqual(list((self.base / "releases").iterdir()), [current])
+
     def test_modified_release_is_preserved(self):
         self.install()
-        binary = self.base / "current/bin/ztty"
+        binary = self.base / "current/bin/ssmcp"
         binary.write_text("edited by user")
         self.install(ok=False)
         self.assertEqual(binary.read_text(), "edited by user")
@@ -524,18 +710,18 @@ shutil.copyfile(sources[urls[0]], args[args.index("-o") + 1])
 
     def test_terminal_uses_suite_socket_and_preserves_arguments(self):
         self.install()
-        binary = self.base / "current/bin/ztty"
+        binary = self.terminal
         binary.write_text('#!/bin/sh\nprintf "%s\\n" "$ZTTY_SOCKET" "$@"\n')
         self.env["ZTTY_SOCKET"] = "@unrelated-running-terminal"
         direct = self.cli("ztty", "--version").stdout.splitlines()
         self.assertEqual(direct[0], f"@oh-my-ztty-{os.getuid()}-0.1.0")
         self.env["OMZTTY_SOCKET"] = "@suite-test-explicit"
-        terminal = self.cli("terminal", "--geometry", "100x28").stdout.splitlines()
+        terminal = self.cli("terminal", "--zsh", "--geometry", "100x28").stdout.splitlines()
         self.assertEqual(terminal[0], "@suite-test-explicit")
         self.assertEqual(terminal[1], "--config")
         self.assertEqual(terminal[3:6], ["--geometry", "100x28", "-e"])
-        self.assertEqual(terminal[-1], "shell")
-        self.assertIn("home with spaces", terminal[-2])
+        self.assertEqual(terminal[-2:], ["shell", "--zsh"])
+        self.assertIn("home with spaces", terminal[-3])
 
     def test_archive_symlink_rejected(self):
         bad = self.work / "bad.tar.gz"

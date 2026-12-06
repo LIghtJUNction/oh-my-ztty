@@ -1,48 +1,48 @@
 {
   "schema": 2,
-  "updated_at": "2026-11-22T08:55:58+00:00",
+  "updated_at": "2026-12-01T20:09:01+00:00",
   "components": {
     "ztty": {
       "repository": "https://github.com/LIghtJUNction/ztty.git",
       "branch": "main",
-      "commit": "c0f195d9b93065040b4efef35f3615831db11b38",
-      "observed_at": "2026-11-21T21:22:07+00:00"
+      "commit": "3aae4b91a507b899328e4475e9f7075b6ddce7fe",
+      "observed_at": "2026-11-26T15:26:01+00:00"
     },
     "ssmcp": {
       "repository": "https://github.com/LIghtJUNction/ssmcp.git",
       "branch": "main",
-      "commit": "61a4de1cf522358691998ecb724b4a8518b91c47",
-      "observed_at": "2026-11-22T08:55:58+00:00"
+      "commit": "83ae9113f10c86709404ebb4ea0cf6307ca31b2f",
+      "observed_at": "2026-12-01T20:09:01+00:00"
     },
     "zshard": {
       "repository": "https://github.com/LIghtJUNction/zshard.git",
       "branch": "main",
       "commit": "f7842f70e439c4abda2a46698f0ebe067d38b297",
-      "observed_at": "2026-11-21T21:22:07+00:00"
+      "observed_at": "2026-11-23T18:11:04.832Z"
     },
     "zdot": {
       "repository": "https://github.com/LIghtJUNction/zdot.git",
       "branch": "main",
-      "commit": "645fa9a5504672cf7f1ffee522c9889cabb111f3",
-      "observed_at": "2026-11-21T21:22:07+00:00"
+      "commit": "349e5524f55e5f594960c0696dc8318b69e762b7",
+      "observed_at": "2026-11-24T18:18:13+00:00"
     },
     "zrc": {
       "repository": "https://github.com/LIghtJUNction/zrc.git",
       "branch": "main",
-      "commit": "31f37e9bb8f5c5adcf195f68692c47ec7ea26705",
-      "observed_at": "2026-11-21T21:22:07+00:00"
+      "commit": "6947a092eed4d0b989551970f6178d4cca59326b",
+      "observed_at": "2026-11-23T18:11:04.816Z"
     },
     "zfetch": {
       "repository": "https://github.com/LIghtJUNction/zfetch.git",
       "branch": "main",
       "commit": "f0614f3b76eca222f4b3880f8dd1707d1308f098",
-      "observed_at": "2026-11-21T21:22:07+00:00"
+      "observed_at": "2026-11-23T18:11:04.813Z"
     },
     "zmem": {
       "repository": "https://github.com/LIghtJUNction/zmem.git",
       "branch": "main",
-      "commit": "8f8b5be52d24339fb7cc44e2bbe1b62e07de08ae",
-      "observed_at": "2026-11-22T08:00:28+00:00"
+      "commit": "18bc12b2d7f11dfd5e30f84e33652b6786ceb25c",
+      "observed_at": "2026-11-23T18:11:04.773Z"
     }
   }
 }

@@ -29,7 +29,7 @@ Local-only setup works without the GitHub CLI:
 omztty setup --local
 ```
 
-`--local` initializes configuration without connecting an ordinary shell startup file. Add `--install-rc` to install that block explicitly. A script can use `--yes` together with an explicit `--local`, `--repo NAME` or `--from OWNER/NAME` choice; `--yes` alone does not choose a remote operation.
+`--local` initializes shared shell settings and an empty application manifest. Add `--install-rc` to connect your shell startup file. To prefill a new profile with bundled application settings, run `omztty config init --ink` before setup. A script can use `--yes` together with an explicit `--local`, `--repo NAME` or `--from OWNER/NAME` choice.
 
 If you already created an empty private GitHub repository under your own account, connect it explicitly:
 
@@ -90,7 +90,7 @@ omztty setup --from YOUR_LOGIN/dotfiles
 omztty rc check
 omztty rc install --dry-run
 omztty rc install
-omztty shell
+omztty shell --zsh
 ```
 
 Replace `YOUR_LOGIN` with your account name. `--from` requires the standard profile location to be absent and preserves an existing profile by refusing to overwrite it. The downloaded profile is not automatically linked over application configuration or sourced during the clone.
@@ -119,9 +119,9 @@ omztty update --with-config
 
 Run `omztty config refresh` separately when you want the new suite's unchanged application defaults. It compares against the saved default baseline and preserves your custom files.
 
-## Manage an independent repository
+## Activate an independent repository
 
-`omztty dot` links selected files from another repository into your home directory, backs up existing files when requested and restores those originals when you remove the deployment. Its lifecycle is separate from the standard suite profile.
+`omztty dot switch` snapshots the files declared by an independent repository and activates that generation. Edit and commit the source files in the repository. A switch checks every target before changing links. Python 3 and the bundled zdot are required.
 
 ## Create a layout
 
@@ -140,17 +140,36 @@ printf 'files/zshrc\t.zshrc\n' > "$HOME/dotfiles/profile.zdot"
 
 Each profile line has a source path, a tab, then a destination path. The source is relative to the repository; the destination is relative to the target. Blank lines and `#` comments are ignored. Spaces and Unicode names are supported.
 
-## Preview and apply
+## Preview and switch
 
 For the `.zshrc` example, preview the replacement and apply it with a backup of the existing file:
 
 ```sh
-omztty dot plan --root "$HOME/dotfiles" --target "$HOME" --backup --json
-omztty dot apply --root "$HOME/dotfiles" --target "$HOME" --backup
-omztty dot status --root "$HOME/dotfiles" --target "$HOME"
+omztty dot switch --root "$HOME/dotfiles" --dry-run --backup
+omztty dot switch --root "$HOME/dotfiles" --backup
+omztty dot status --root "$HOME/dotfiles"
 ```
 
-Plan only reads. Apply creates the managed link and records the saved original. Without `--backup`, an existing destination stops the operation. Repeating apply keeps matching links. Edits made through a managed symlink change the source file in the repository.
+Without `--backup`, an occupied unmanaged destination stops activation. Each generation stores its own read-only copy of the selected files. Repeating a switch with the same mappings and contents keeps the current generation. The switches can add or remove destinations and change a destination's source. Removed destinations are restored from their original backups when available.
+
+```sh
+omztty dot generations --root "$HOME/dotfiles"
+omztty dot rollback --root "$HOME/dotfiles"
+omztty dot rollback 1 --root "$HOME/dotfiles"
+```
+
+Rollback activates the preceding active generation or the specified generation. If a target has since regained its original file, add `--backup` to explicitly save that file again. Generations retain the versions deployed from the working tree, including uncommitted changes.
+
+## Migrate an existing deployment
+
+Use the original state directory and a manifest with the same mappings. If the repository moved, pass its former absolute path as `--from-root`.
+
+```sh
+omztty dot migrate --root "$HOME/dotfiles" --dry-run
+omztty dot migrate --root "$HOME/dotfiles"
+```
+
+Migration checks every existing link, creates the first generation and transfers the saved originals. Use `--state-dir` consistently if the original deployment used a custom path.
 
 ## Remove a deployment
 
@@ -158,9 +177,7 @@ Plan only reads. Apply creates the managed link and records the saved original. 
 omztty dot remove --root "$HOME/dotfiles" --target "$HOME"
 ```
 
-Remove uses the saved deployment profile, checks link ownership and restores originals that were backed up. It refuses to remove a destination that you replaced.
-
-To change a deployed profile, remove its previous deployment, edit it, then apply again. Keep the repository at its original path until removal.
+Remove checks link ownership and restores saved originals. For a generation deployment it retains the local generation history. The raw legacy commands remain available under `omztty zdot`.
 
 For a per-user installation, `omztty uninstall` restores the adopted `omztty config` home profile before removing the runtime. Before removing the AUR package, run `omztty config remove` to restore that profile. Independent repositories deployed through `omztty dot` remain independently managed.
 
@@ -184,10 +201,10 @@ No synchronization daemon or background network activity is started.
 | --- | --- |
 | Profile size | At most 64 KiB |
 | Mappings per profile | At most 128 |
-| Source and parent symlinks | Rejected |
+| Source and parent symlinks | Rejected, including links inside a snapshotted directory |
 | Traversal and overlapping destinations | Rejected |
-| Ordinary apply failure | New links and moved originals are rolled back |
-| Interrupted deployment | Journal is retained for remove recovery |
+| Ordinary activation failure | Link changes and moved originals are rolled back |
+| Interrupted activation | The next mutating command recovers the previous activation before continuing |
 
 The suite profile uses `--state-dir` to keep metadata and backups under `~/.local/state/zdot/oh-my-ztty`. Direct zdot invocations without that option retain the target’s `.zdot-state` layout and `.zdot.lock` compatibility. zdot does not upload these files. Concurrent edits by unrelated programs are outside its transaction model.
 

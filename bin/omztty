@@ -3,14 +3,20 @@ set -eu
 self=$(readlink -f -- "$0")
 root=${self%/*}
 root=${root%/*}
-export OMZTTY_ROOT="$root"
+if [ -f "$root/share/oh-my-ztty/PACKAGE_MANAGER" ]; then
+    helpers="$root/lib/oh-my-ztty"
+    root="$root/share/oh-my-ztty"
+else
+    helpers="$root/bin"
+fi
+export OMZTTY_ROOT="$root" OMZTTY_LIBEXEC="$helpers" OMZTTY_LAUNCHER="$self"
 usage() {
     cat <<'EOF'
 oh-my-ztty — a lean terminal workspace
 Usage: omztty COMMAND [ARGS...]
-  shell       Open the preset zsh (accepts zsh arguments)
-  terminal    Open ztty with the preset zsh (accepts ztty options)
-  ai          Connect this directory through bundled ssmcp
+  shell       Open native zrun; use --zsh for the zsh preset
+  terminal    Open ztty with native zrun; --zsh selects the zsh preset
+  ai          Connect this directory through system ssmcp
   config      Manage the unified zrc profile through zdot
   setup       Set up shell settings and optional private GitHub sync
   env         Manage local or shared environment variables
@@ -18,33 +24,94 @@ Usage: omztty COMMAND [ARGS...]
   rc          Manage zsh snippets, startup hooks and backups
   completion  List, check or refresh local command completions
   sync        Synchronize your private configuration repository
-  dot         Run bundled zdot
+  dot         Manage dotfiles and configuration generations
   zshard      Manage shell plugins
-  ztty|ssmcp  Run a bundled component directly
+  ztty        Run the system terminal
+  ssmcp       Run the system SSMCP client
   info        Show the lightweight native system overview
   memory      Manage memory and Swap through zmem
   doctor      Check installed components and system dependencies
-  version     Show the suite version
+  version     Show the installed suite revision
   update      Update suite [--with-config] or only config [--config-only]
   uninstall   Remove suite-owned files and links
 zmem manages system memory after installation. AI connections start on request.
 EOF
 }
+suite_revision() {
+    if [ -f "$root/ROLLING" ]; then
+        printf 'oh-my-ztty rolling %.12s\n' "$(cat "$root/ROLLING")"
+    else
+        printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"
+    fi
+}
 case "${1:-help}" in
     -h|--help|help) usage; exit 0 ;;
-    -V|--version|version) printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"; exit 0 ;;
+    -V|--version|version) suite_revision; exit 0 ;;
 esac
 cmd=$1; shift
+# Inherit a shared release lock across exec, including external zrun and zsh.
+# Updates hand off to the downloaded installer and do not need the old release.
+case "$cmd" in
+    update|uninstall) ;;
+    *) if [ -f "$root/.archive-sha256" ] && [ "${_OMZTTY_LEASED_ROOT:-}" != "$root" ]; then
+           # flock chooses a free descriptor and execs directly into the launcher.
+           _OMZTTY_LEASED_ROOT=$root exec flock -s -F "$root/.archive-sha256" "$self" "$cmd" "$@"
+       fi
+       unset _OMZTTY_LEASED_ROOT ;;
+esac
+component_command() {
+    tool=$1
+    [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/bin/$tool" ] && {
+        printf '%s\n' "$root/bin/$tool"
+        return
+    }
+    command -v "$tool" || {
+        printf 'omztty: install %s separately and make it available on PATH\n' "$tool" >&2
+        return 127
+    }
+}
+run_component() {
+    executable=$(component_command "$1") || return $?
+    shift
+    exec "$executable" "$@"
+}
+find_system_ztty() {
+    if [ -n "${OMZTTY_ZTTY:-}" ]; then
+        case "$OMZTTY_ZTTY" in
+            /*) [ ! -d "$OMZTTY_ZTTY" ] && [ -x "$OMZTTY_ZTTY" ] &&
+                { printf '%s\n' "$OMZTTY_ZTTY"; return; } ;;
+        esac
+        printf 'omztty: OMZTTY_ZTTY must name an absolute executable path\n' >&2
+        return 126
+    fi
+    for candidate in /usr/bin/ztty /usr/local/bin/ztty; do
+        if [ -f "$candidate" ] && [ -x "$candidate" ]; then printf '%s\n' "$candidate"; return; fi
+    done
+    printf 'omztty: install ztty through your system package manager\n' >&2
+    return 127
+}
 suite_socket() {
     if [ -n "${OMZTTY_SOCKET:-}" ]; then
         export ZTTY_SOCKET="$OMZTTY_SOCKET"
     else
         IFS= read -r version < "$root/VERSION"
+        generation=${root##*/}
+        if [ -f "$root/ROLLING" ]; then
+            IFS= read -r revision < "$root/ROLLING"
+            terminal_id=$(stat -Lc '%d-%i' -- "$terminal_binary")
+            version=$(printf 'rolling-%.12s-%s' "$revision" "$terminal_id")
+        elif [ -f "$root/LOCAL-PROVENANCE.json" ] && [ -f "$root/.archive-sha256" ]; then
+            IFS= read -r digest < "$root/.archive-sha256"
+            variant=$(printf '%s-local-%.12s' "$version" "$digest")
+            case "$generation" in
+                "$variant-linux-x86_64"|"$variant-linux-aarch64") version=$variant ;;
+            esac
+        fi
         export ZTTY_SOCKET="@oh-my-ztty-$(id -u)-$version"
     fi
 }
 terminal_needs_default_shell() {
-    # Match the pinned ztty option arity without consuming its command arguments.
+    # Match ztty option arity without consuming its command arguments.
     # In particular, a value such as --name '-e' is not an execution boundary.
     while [ "$#" -gt 0 ]; do
         case "$1" in
@@ -59,38 +126,100 @@ terminal_needs_default_shell() {
     done
     return 0
 }
+# The older zrun facade shares a release version with the first native shell.
+# Probe a noninteractive capability; querying the facade cannot enter its backend.
+supports_native_zrun() {
+    [ -f "$1" ] && [ -x "$1" ] || return 1
+    if capability=$(ZRUN_SHELL=/bin/false "$1" --native-shell-version </dev/null 2>/dev/null) && [ "$capability" = 1 ]; then
+        return 0
+    fi
+    # Compatibility with the first native release, before the capability flag.
+    help=$(ZRUN_SHELL=/bin/false "$1" --help </dev/null 2>/dev/null) || return 1
+    case "$help" in
+        *"Enter the native Linux terminal shell"*) return 0 ;;
+    esac
+    return 1
+}
+find_native_zrun() {
+    if [ -n "${OMZTTY_ZRUN:-}" ]; then
+        case "$OMZTTY_ZRUN" in
+            /*) if supports_native_zrun "$OMZTTY_ZRUN"; then printf '%s\n' "$OMZTTY_ZRUN"; return 0; fi ;;
+        esac
+        printf 'omztty: OMZTTY_ZRUN must point to an absolute, executable native zrun: %s\n' "$OMZTTY_ZRUN" >&2
+        return 126
+    fi
+    for candidate in "$HOME/.local/bin/zrun" "$root/bin/zrun" "$HOME/.cargo/bin/zrun"; do
+        if [ -f "$root/SYSTEM_TOOLS" ] && [ "$candidate" = "$root/bin/zrun" ]; then continue; fi
+        if supports_native_zrun "$candidate"; then printf '%s\n' "$candidate"; return 0; fi
+    done
+    # Preserve spaces in PATH entries and resolve relative entries before ztty changes cwd.
+    path_entries=${PATH-}:
+    while [ -n "$path_entries" ]; do
+        directory=${path_entries%%:*}; path_entries=${path_entries#*:}
+        candidate=${directory:-.}/zrun
+        if supports_native_zrun "$candidate"; then readlink -f -- "$candidate"; return; fi
+    done
+    printf '%s\n' 'omztty: native zrun is required for the default shell. Install the independent zrun shell or set OMZTTY_ZRUN to its absolute path. Use omztty shell --zsh or omztty terminal --zsh for the zsh preset.' >&2
+    return 127
+}
+preset_zsh() {
+    command -v zsh >/dev/null 2>&1 || { printf 'zsh is required for the compatibility preset\n' >&2; exit 127; }
+    export OMZTTY_USER_ZDOTDIR="${OMZTTY_USER_ZDOTDIR-${ZDOTDIR-$HOME}}"
+    export ZDOTDIR="$root/config/zsh"
+    if [ ! -f "$root/SYSTEM_TOOLS" ]; then export ZSHARD_HOME="$root/components/zshard"; fi
+    export ZSHARD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/${root##*/}"
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-ztty"
+    [ -d "$state" ] || (umask 077; mkdir -p -- "$state")
+    export HISTFILE="$state/history"
+    exec zsh -d "$@"
+}
 case "$cmd" in
     shell|terminal)
-        command -v zsh >/dev/null 2>&1 || { printf 'zsh is required\n' >&2; exit 1; }
-        export PATH="$root/bin:$PATH"
-        export OMZTTY_USER_ZDOTDIR="${OMZTTY_USER_ZDOTDIR-${ZDOTDIR-$HOME}}"
-        export ZDOTDIR="$root/config/zsh"
-        export ZSHARD_HOME="$root/components/zshard"
-        export ZSHARD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-ztty/zshard/${root##*/}"
-        state="${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-ztty"
-        [ -d "$state" ] || (umask 077; mkdir -p -- "$state")
-        export HISTFILE="$state/history"
-        if [ "$cmd" = shell ]; then exec zsh -d "$@"; fi
-        suite_socket
-        if terminal_needs_default_shell "$@"; then
-            set -- "$@" -e "$root/bin/omztty" shell
+        case ":${PATH-}:" in
+            *":${self%/*}:"*) ;;
+            *) export PATH="${self%/*}${PATH:+:$PATH}" ;;
+        esac
+        selected=${OMZTTY_SHELL:-zrun}
+        if [ "${1:-}" = --zsh ]; then selected=zsh; shift; fi
+        if [ "$cmd" = terminal ]; then
+            terminal_binary=$(find_system_ztty) || exit $?
+            suite_socket
+            if ! terminal_needs_default_shell "$@"; then
+                exec "$terminal_binary" --config "$root/config/ztty/config" "$@"
+            fi
         fi
-        exec "$root/bin/ztty" --config "$root/config/ztty/config" "$@" ;;
+        case "$selected" in
+            zrun)
+                native=$(find_native_zrun) || exit $?
+                if [ "$cmd" = shell ]; then exec "$native" "$@"; fi
+                set -- "$@" -e "$native" ;;
+            zsh)
+                if [ "$cmd" = shell ]; then preset_zsh "$@"; fi
+                set -- "$@" -e "$self" shell --zsh ;;
+            *) printf 'omztty: OMZTTY_SHELL must be zrun or zsh\n' >&2; exit 2 ;;
+        esac
+        exec "$terminal_binary" --config "$root/config/ztty/config" "$@" ;;
     ai)
-        export PATH="$root/bin:$PATH"
-        export ZSHARD_HOME="$root/components/zshard"
+        if [ ! -f "$root/SYSTEM_TOOLS" ]; then
+            export PATH="$root/bin:$PATH"
+            export ZSHARD_HOME="$root/components/zshard"
+        fi
         action=${1:-help}
         [ "$#" -eq 0 ] || shift
         case "$action" in
-            context) exec "$root/components/zshard/bin/zshard" ai context "$@" ;;
-            ask) exec "$root/bin/omztty" shell -i -c 'zai ask "$@"' omztty-ai "$@" ;;
-            connect) exec "$root/bin/ssmcp" "$@" ;;
-            propose) printf 'Open omztty shell, then use: zai propose "command"\nThe proposal is placed in the editable buffer for review.\n'; exit 2 ;;
+            context)
+                if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/components/zshard/bin/zshard" ]; then
+                    exec "$root/components/zshard/bin/zshard" ai context "$@"
+                fi
+                run_component zshard ai context "$@" ;;
+            ask) exec "$self" shell --zsh -i -c 'zai ask "$@"' omztty-ai "$@" ;;
+            connect) run_component ssmcp "$@" ;;
+            propose) printf 'Open omztty shell --zsh, then use: zai propose "command"\nThe proposal is placed in the editable buffer for review.\n'; exit 2 ;;
             help|-h|--help) printf 'Usage: omztty ai context | connect [ssmcp options] | ask TEXT\nContext is local JSON; connect starts ssmcp explicitly.\n' ;;
             *) printf 'Unknown AI action: %s\n' "$action" >&2; exit 2 ;;
         esac ;;
-    info|zfetch) exec "$root/bin/zfetch" "$@" ;;
-    zmem) exec "$root/bin/zmem" "$@" ;;
+    info|zfetch) run_component zfetch "$@" ;;
+    zmem) run_component zmem "$@" ;;
     memory)
         action=${1:-status}
         [ "$#" -eq 0 ] || shift
@@ -98,38 +227,93 @@ case "$cmd" in
             setup|rollback)
                 [ "$#" -eq 0 ] || { printf 'usage: omztty memory %s\n' "$action" >&2; exit 2; }
                 if [ "$action" = setup ]; then
-                    set -- "$root/bin/zmem" install --replace --config "$root/config/zmem/zmem.conf"
+                    if [ -f "$root/SYSTEM_TOOLS" ]; then
+                        systemctl_path=$(command -v systemctl) || exit 127
+                        set -- "$systemctl_path" enable --now zmem.service
+                    else
+                        set -- "$root/bin/zmem" install --replace --config "$root/config/zmem/zmem.conf"
+                    fi
                 else
                     set -- /usr/local/bin/zmem rollback
                 fi
                 if [ "$(id -u)" -eq 0 ]; then exec "$@"; fi
                 command -v sudo >/dev/null 2>&1 || { printf 'sudo is required for system memory setup\n' >&2; exit 1; }
                 exec sudo -- "$@" ;;
-            *) exec "$root/bin/zmem" "$action" "$@" ;;
+            *)
+                if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -f "$root/PACKAGE_MANAGER" ] && [ -x /usr/local/bin/zmem ]; then
+                    exec /usr/local/bin/zmem "$action" "$@"
+                fi
+                run_component zmem "$action" "$@" ;;
         esac ;;
-    ssmcp) exec "$root/bin/ssmcp" "$@" ;;
-    config) exec sh "$root/bin/omztty-config" "$@" ;;
-    completion|completions) exec python3 -I "$root/bin/omztty-completion" "$@" ;;
-    env|path|rc) exec zsh -df "$root/bin/omztty-manage" "$cmd" "$@" ;;
-    setup|sync) exec zsh -df "$root/bin/omztty-$cmd" "$@" ;;
-    dot|zdot) exec "$root/bin/zdot" "$@" ;;
-    zshard) exec "$root/components/zshard/bin/zshard" "$@" ;;
-    ztty) suite_socket; exec "$root/bin/ztty" "$@" ;;
+    ssmcp) run_component ssmcp "$@" ;;
+    config) exec sh "$helpers/omztty-config" "$@" ;;
+    completion|completions) exec python3 -I "$helpers/omztty-completion" "$@" ;;
+    env|path|rc) exec zsh -df "$helpers/omztty-manage" "$cmd" "$@" ;;
+    setup|sync) exec zsh -df "$helpers/omztty-$cmd" "$@" ;;
+    dot) exec python3 -I "$helpers/omztty-dot" "$@" ;;
+    zdot) run_component zdot "$@" ;;
+    zshard)
+        if [ ! -f "$root/SYSTEM_TOOLS" ] && [ -x "$root/components/zshard/bin/zshard" ]; then
+            exec "$root/components/zshard/bin/zshard" "$@"
+        fi
+        run_component zshard "$@" ;;
+    ztty) terminal_binary=$(find_system_ztty) || exit $?; suite_socket; exec "$terminal_binary" "$@" ;;
     doctor)
         failed=0
-        printf 'oh-my-ztty %s\n' "$(cat "$root/VERSION")"
+        suite_revision
+        if native=$(find_native_zrun 2>/dev/null); then
+            printf 'ok   native zrun %s\n' "$native"
+        elif [ "${OMZTTY_SHELL:-zrun}" = zsh ]; then
+            printf 'info native zrun unavailable; explicit zsh preset selected\n'
+        else
+            printf 'miss native zrun; install the independent shell or set OMZTTY_ZRUN to its absolute path\n'
+            failed=1
+        fi
         for tool in zsh git; do
             if command -v "$tool" >/dev/null 2>&1; then printf 'ok   system %s\n' "$tool"; else printf 'miss system %s\n' "$tool"; failed=1; fi
         done
-        for tool in ztty ssmcp zdot zfetch zmem; do
-            if version_output=$("$root/bin/$tool" --version 2>&1); then
+        if terminal_binary=$(find_system_ztty); then
+            if version_output=$("$terminal_binary" --version 2>&1); then
+                printf 'ok   system %s\n' "$version_output"
+            else
+                printf 'fail system ztty\n%s\n' "$version_output"
+                failed=1
+            fi
+        else
+            failed=1
+        fi
+        for tool in ssmcp zdot zfetch zmem; do
+            if [ -f "$root/SYSTEM_TOOLS" ] && ! command -v "$tool" >/dev/null 2>&1; then
+                printf 'info optional %s is unavailable\n' "$tool"
+                continue
+            fi
+            executable=$(component_command "$tool") || { failed=1; continue; }
+            # SSMCP releases can expose usage without a version command.
+            if [ -f "$root/SYSTEM_TOOLS" ] && [ "$tool" = ssmcp ]; then
+                printf 'ok   system ssmcp %s\n' "$executable"
+                continue
+            fi
+            if version_output=$("$executable" --version 2>&1); then
                 printf 'ok   %s\n' "$version_output"
             else
-                printf 'fail bundled %s\n%s\n' "$tool" "$version_output"
+                scope=system
+                if [ ! -f "$root/SYSTEM_TOOLS" ]; then scope=bundled; fi
+                printf 'fail %s %s\n%s\n' "$scope" "$tool" "$version_output"
                 failed=1
             fi
         done
-        if [ -f "$root/components/zshard/zshard.zsh" ]; then printf 'ok   zshard\n'; else printf 'miss zshard\n'; failed=1; fi
+        if [ -f "$root/SYSTEM_TOOLS" ]; then
+            if command -v zshard >/dev/null 2>&1; then
+                printf 'ok   system zshard\n'
+            else
+                printf 'info optional zshard is unavailable\n'
+            fi
+        elif [ -f "$root/components/zshard/zshard.zsh" ]; then
+            printf 'ok   zshard\n'
+        else
+            printf 'miss zshard\n'
+            failed=1
+        fi
         if [ -n "${DISPLAY:-}" ]; then printf 'ok   X11/XWayland display configured\n'; else printf 'info no DISPLAY; shell and AI commands still work\n'; fi
         if [ "$(uname -s)" = Linux ] && command -v systemctl >/dev/null 2>&1; then
             if systemctl is-active --quiet zmem.service 2>/dev/null; then
@@ -160,31 +344,41 @@ case "$cmd" in
             [ "$with_config" -eq 0 ] && [ -z "$desktop_option" ] && [ -z "$memory_option" ] || {
                 printf '%s\n' '--config-only cannot be combined with suite update options' >&2; exit 2;
             }
-            exec zsh -df "$root/bin/omztty-sync" pull
+            exec zsh -df "$helpers/omztty-sync" pull
         fi
+        # Reject local config conflicts before updating the suite.
+        if [ "$with_config" -eq 1 ]; then zsh -df "$helpers/omztty-sync" pull; fi
         if [ -f "$root/PACKAGE_MANAGER" ]; then
-            printf 'This installation is managed by pacman.\nUpdate with: yay -Syu oh-my-ztty-bin\n' >&2
-            exit 2
+            [ -z "$desktop_option$memory_option" ] || {
+                printf 'Desktop and memory setup options require a per-user installation.\n' >&2
+                exit 2
+            }
+            installer="$helpers/install.sh"
+            if [ ! -f "$installer" ]; then installer="$root/install.sh"; fi
+            exec sh "$installer" --system
         fi
-        # Reject local config conflicts before spending time on a suite download.
-        if [ "$with_config" -eq 1 ]; then zsh -df "$root/bin/omztty-sync" pull; fi
         tmp=$(mktemp -d "${TMPDIR:-/tmp}/oh-my-ztty-update.XXXXXXXX")
         trap 'rm -rf -- "$tmp"' EXIT
         trap 'exit 130' INT
         trap 'exit 143' HUP TERM
-        url=https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download
-        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url/install.sh" -o "$tmp/install.sh"
-        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url/install.sh.sha256" -o "$tmp/install.sh.sha256"
-        (cd "$tmp" && sha256sum -c install.sh.sha256)
+        url=https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 "$url" -o "$tmp/install.sh"
         base=$(CDPATH= cd -- "$root/../.." && pwd -P)
         [ -f "$base/.owner" ] || { printf 'Update requires an installed suite\n' >&2; exit 1; }
-        set --
+        set -- --user
         [ -z "$desktop_option" ] || set -- "$@" "$desktop_option"
         [ -z "$memory_option" ] || set -- "$@" "$memory_option"
-        XDG_DATA_HOME=$(dirname -- "$base") OMZTTY_BIN_DIR=$(cat "$base/.bin-dir") sh "$tmp/install.sh" "$@" ;;
+        # Leave the old launcher before collection; the installer keeps
+        # its input fd while the downloaded temporary directory is removed.
+        exec 3<"$tmp/install.sh"
+        rm -rf -- "$tmp"
+        trap - EXIT HUP INT TERM
+        unset OMZTTY_ROOT
+        XDG_DATA_HOME=$(dirname -- "$base") OMZTTY_BIN_DIR=$(cat "$base/.bin-dir") exec sh /proc/self/fd/3 "$@" ;;
     uninstall)
         if [ -f "$root/PACKAGE_MANAGER" ]; then
-            printf 'This installation is managed by pacman.\nRemove with: sudo pacman -R oh-my-ztty-bin\n' >&2
+            package=$(sed -n '2p' "$root/PACKAGE_MANAGER")
+            printf 'This installation is managed by pacman.\nRemove with: sudo pacman -R %s\n' "${package:-oh-my-ztty-bin}" >&2
             exit 2
         fi
         [ "$#" -eq 0 ] || { printf 'usage: omztty uninstall\n' >&2; exit 2; }

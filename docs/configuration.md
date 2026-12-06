@@ -1,10 +1,10 @@
 # A unified workspace
 
-The Ink profile puts the shell, Neovim and everyday terminal tools under one zdot deployment. zrc provides the native application configuration; zdot previews changes, creates links and restores original files.
+The profile contains your shared shell settings and the application files you declare. zdot previews changes, creates links and restores original files.
 
 ## Set up shell configuration
 
-Run `omztty setup` to prepare an editable profile, connect an existing zsh startup file and optionally create a private GitHub dotfiles repository. `omztty setup --local` prepares configuration without a remote repository. Application deployment remains available through `config apply` below.
+Run `omztty setup` to prepare an editable profile, connect an existing zsh startup file and optionally create a private GitHub dotfiles repository. `omztty setup --local` prepares the shared shell settings and an empty application manifest.
 
 ```sh
 omztty setup --local
@@ -15,7 +15,7 @@ omztty path add "$HOME/dev tools/bin" --append
 omztty rc add aliases
 omztty rc edit aliases
 omztty rc check
-omztty shell
+omztty shell --zsh
 ```
 
 An environment variable is a named value passed to programs the shell starts. `env set` saves a machine-specific value; `--shared` saves a value in the profile repository. Local values override shared values with the same name. `env list` shows names and sources, while `env get NAME` and `env list --show` explicitly show values. `env unset NAME` removes a local definition; add `--shared` to remove a shared definition.
@@ -26,14 +26,28 @@ Rc snippets hold ordinary zsh code such as aliases and functions. Use `rc add NA
 
 For an ordinary zsh session to load these settings, run `omztty rc install --dry-run`, then `omztty rc install`. The loader block is added to `$ZDOTDIR/.zshrc` when set, otherwise `~/.zshrc`, preserving the existing startup code. `omztty rc uninstall` removes that block. Both install and uninstall accept `--dry-run`.
 
-A new shell loads the saved settings. In an existing suite shell, `source "$OMZTTY_ROOT/config/zsh/settings.zsh"` reloads them and runs enabled snippets again. Programs cannot change their parent shell's environment; saving a rule does not immediately alter the shell that ran the command. Use a fresh session to check removed settings.
+A new `omztty shell --zsh` loads these zsh settings. In an existing preset zsh session, `source "$OMZTTY_ROOT/config/zsh/settings.zsh"` reloads them and runs enabled snippets again. Programs cannot change their parent shell's environment; saving a rule does not immediately alter the shell that ran the command. Use a fresh session to check removed settings.
 
 For a complete command walkthrough, see the [shell guide](../site/content/shell.md).
 
-## Adopt the defaults
+## Declare application files
 
 ```sh
 omztty config init
+omztty config path
+```
+
+Put each source file in `files/` and add a row to `profile.zdot` with its source and destination separated by a tab. For example, `files/bat.conf` can map to `.config/bat/config`. Destinations under `.config/` follow your machine's `XDG_CONFIG_HOME`. Once the declarations are ready, review the plan before applying it.
+
+```sh
+omztty config plan
+omztty config apply
+```
+
+Add `--backup` to `apply` to save and replace existing destination files. You can also initialize a new profile with the bundled Ink defaults before running shell setup.
+
+```sh
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
@@ -41,7 +55,7 @@ omztty config status
 
 Open a new terminal after adoption. The account shell should already be zsh; adoption does not change account records. Existing application configurations are saved when `--backup` is supplied.
 
-The profile covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Application installation is separate.
+Ink covers zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, bat, ripgrep and Git display settings. Application installation is separate.
 
 | Location | Purpose |
 | --- | --- |
@@ -67,7 +81,7 @@ Before Git is enabled, `omztty rc backups` and `omztty rc restore BACKUP_ID` man
 
 ## Refresh defaults after an upgrade
 
-Update the suite with `omztty update` for a per-user installation, or `yay -Syu oh-my-ztty-bin` for the AUR package. Then refresh its defaults:
+After `omztty update`, an Ink profile can refresh its shipped defaults:
 
 ```sh
 omztty config refresh
@@ -81,7 +95,11 @@ Profiles created before the baseline copy was introduced use the recorded instal
 
 ## Native completion
 
+In the default zrun shell, Tab fills a unique match or opens the candidate list. Use Tab, Shift-Tab, or the arrow keys to move through it. Enter inserts the highlighted candidate. A second Enter runs the command. Escape restores the draft.
+
 Press Tab after a command, an option or a partial value. The suite provides native zsh completion for its tools and their `omztty` entrypoints.
+
+In the Zsh preset, Shift-Tab opens the selection menu directly. Tab and Shift-Tab cycle through the menu, Enter inserts the choice, and Escape closes the menu. Each path completion stops after one completed component.
 
 | Command | Completion |
 | --- | --- |
@@ -173,6 +191,6 @@ omztty config remove
 
 `remove` uses the saved manifest, checks link ownership and restores originals. A destination replaced outside zdot is preserved and reported. To change manifest mappings, remove the deployment, edit the manifest and apply it again.
 
-For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-bin`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
+For a per-user installation, `omztty uninstall` restores this adopted home profile first. A restoration failure preserves the installed runtime for recovery. For the AUR package, run `omztty config remove` before `sudo pacman -R oh-my-ztty-git`; package removal leaves home files in place. Other deployments made through `omztty dot` remain independently managed.
 
 Legacy framework removal is a deliberate maintenance step after the replacement works. Packages required by other installed software stay under the package manager's dependency rules.

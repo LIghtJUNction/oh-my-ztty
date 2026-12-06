@@ -138,12 +138,38 @@ class InteractiveCompletion(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.complete(line), shlex.split(expected))
 
+    def test_directory_shortcuts_and_path_component_erase(self):
+        self.start()
+        os.write(self.master, b"'directory with spaces " + "中文".encode() + b"'\n")
+        self.read_until(b"__OMZTTY_READY__")
+        os.write(self.master, b'pwd > "$HOME/entered"; ..; pwd > "$HOME/parent"\n')
+        self.read_until(b"__OMZTTY_READY__")
+        self.assertEqual((self.home / "entered").read_text().strip(),
+                         str(self.project / "directory with spaces 中文"))
+        self.assertEqual((self.home / "parent").read_text().strip(), str(self.project))
+        for keys, expected in [
+            ("print one/two/three\x17", "print one/two/"),
+            ("print one/two/three/\x17\x17", "print one/"),
+            (r"print one/茶\ 叶/" + "\x17", "print one/"),
+            ('print "one/茶 叶/"' + "\x17new", 'print "one/new"'),
+            ('print "one/two/"' + "\x17\x17new", 'print "new"'),
+            ("print one/twoX\x02\x17", "print one/X"),
+        ]:
+            with self.subTest(keys=keys):
+                deadline = time.monotonic() + 2
+                while termios.tcgetattr(self.master)[3] & termios.ICANON:
+                    self.assertLess(time.monotonic(), deadline, "ZLE did not resume")
+                    time.sleep(0.002)
+                os.write(self.master, b"\x1b[26~" + keys.encode())
+                self.assertEqual(self.report()[0], expected)
+
     def test_first_tab_cache_and_config_actions(self):
         self.start()
         self.assertEqual(self.report()[1:], ["0", "no"])
         self.assertEqual(self.complete("omztty conf"), ["omztty", "config"])
         self.assertEqual(self.report()[2], "yes", "first Tab did not reuse the audited cache")
         self.cases({
+            "omztty config init --i": "omztty config init --ink",
             "omztty config refr": "omztty config refresh",
             "omztty config sync pul": "omztty config sync pull",
             "omztty config sync pus": "omztty config sync push",
@@ -166,6 +192,15 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty sync his": "omztty sync history",
         })
 
+    def test_shift_tab_selects_candidates_on_first_use(self):
+        (self.personal / "_fixture").write_text(
+            "#compdef fixture\ncompadd -- fruit-apple fruit-berry\n")
+        self.start()
+        os.write(self.master, b"fixture fruit-\x1b[Z")
+        self.read_until(b"fruit-berry")
+        os.write(self.master, b"\t\r")
+        self.assertEqual(self.report()[:2], ["fixture fruit-berry ", "1"])
+
     def test_memory_status_and_preview_routes(self):
         self.start()
         self.cases({
@@ -174,6 +209,29 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty zmem status --li": "omztty zmem status --live",
             "omztty memory status --pro": "omztty memory status --processes",
             "omztty memory plan --j": "omztty memory plan --json",
+        })
+
+    def test_memory_dedup_respects_class_and_command_boundary(self):
+        self.start()
+        self.cases({
+            "zmem run --de": "zmem run --dedup",
+            "zmem run --class background --de": "zmem run --class background --dedup",
+            "zmem run --class disposable --de": "zmem run --class disposable --dedup",
+            "zmem run --class interactive --de": "zmem run --class interactive --de",
+            "zmem run --class unknown --de": "zmem run --class unknown --de",
+            "zmem run --dedup --class back": "zmem run --dedup --class background",
+            "zmem run --dedup --class disp": "zmem run --dedup --class disposable",
+            "zmem run --dedup --class inter": "zmem run --dedup --class inter",
+            "zmem run --class background --dedup -- git checko":
+                "zmem run --class background --dedup -- git checkout",
+            "omztty memory run --class background --de":
+                "omztty memory run --class background --dedup",
+            "omztty memory run --class interactive --de":
+                "omztty memory run --class interactive --de",
+            "omztty zmem run --class disposable --de":
+                "omztty zmem run --class disposable --dedup",
+            "omztty memory run --class background --dedup -- git checko":
+                "omztty memory run --class background --dedup -- git checkout",
         })
 
     def test_terminal_options_and_command_boundaries(self):
@@ -224,6 +282,9 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty terminal -e git checkout feature/补": "omztty terminal -e git checkout feature/补全",
             "omztty ai conn": "omztty ai connect",
             "omztty dot sy": "omztty dot sync",
+            "omztty dot sw": "omztty dot switch",
+            "omztty dot switch --dr": "omztty dot switch --dry-run",
+            "omztty dot migrate --fr": "omztty dot migrate --from-root",
             "omztty dot sync --root . pul": "omztty dot sync --root . pull",
             "omztty dot --root . sync pul": "omztty dot --root . sync pull",
             "omztty dot --root . plan --b": "omztty dot --root . plan --backup",
@@ -387,6 +448,75 @@ class InteractiveCompletion(unittest.TestCase):
             "ssmcp 007 upgrade --dry": "ssmcp 007 upgrade --dry-run",
             "ssmcp 007 upgrade --ser": "ssmcp 007 upgrade --ser",
         })
+
+    def test_ssmcp_paths_names_and_exclusive_formats(self):
+        self.start()
+        self.cases({
+            "ssmcp pat": "ssmcp paths",
+            "ssmcp paths conf": "ssmcp paths config",
+            "ssmcp paths ui-c": "ssmcp paths ui-config",
+            "ssmcp paths au": "ssmcp paths auth",
+            "ssmcp paths tr": "ssmcp paths trust",
+            "ssmcp paths rc": "ssmcp paths rc",
+            "ssmcp paths too": "ssmcp paths tools",
+            "ssmcp paths his": "ssmcp paths history",
+            "ssmcp paths sess": "ssmcp paths sessions",
+            "ssmcp paths cw": "ssmcp paths cwd",
+            "ssmcp paths exe": "ssmcp paths executable",
+            "ssmcp paths cwd tr": "ssmcp paths cwd trust",
+            "ssmcp paths config --j": "ssmcp paths config --json",
+            "ssmcp paths --list --pl": "ssmcp paths --list --plain",
+            "ssmcp paths --json --li": "ssmcp paths --json --list",
+            "ssmcp paths --json --pl": "ssmcp paths --json --pl",
+            "ssmcp paths --plain --j": "ssmcp paths --plain --j",
+            "ssmcp paths config --li": "ssmcp paths config --li",
+            "ssmcp paths --list conf": "ssmcp paths --list conf",
+            "ssmcp paths --he": "ssmcp paths --help",
+            "ssmcp paths --json --he": "ssmcp paths --json --he",
+            "ssmcp paths --help --pl": "ssmcp paths --help --pl",
+            "ssmcp paths file": "ssmcp paths file",
+            "ssmcp --name paths --th": "ssmcp --name paths --theme",
+        })
+
+    def test_ssmcp_worker_agent_choices_and_option_values(self):
+        self.start()
+        self.cases({
+            "ssmcp --work": "ssmcp --worker=",
+            "ssmcp --worker 2 --agent rem": "ssmcp --worker 2 --agent remote",
+            "ssmcp --worker=2 --agent rem": "ssmcp --worker=2 --agent remote",
+            "ssmcp --worker=2 --agent=rem": "ssmcp --worker=2 --agent=remote",
+            "ssmcp --worker 2 --agent nex": "ssmcp --worker 2 --agent next-caller",
+            "ssmcp --worker 2 --agent cod": "ssmcp --worker 2 --agent codex",
+            "ssmcp --worker 2 --agent ssm": "ssmcp --worker 2 --agent ssm",
+            "ssmcp --agent rem": "ssmcp --agent rem",
+            "ssmcp --agent nex": "ssmcp --agent next-caller",
+            "ssmcp --agent ssm": "ssmcp --agent ssmcp",
+            "ssmcp --worker 2 --worker-k 0.5 --th": "ssmcp --worker 2 --worker-k 0.5 --theme",
+            "ssmcp --worker --theme --th": "ssmcp --worker --theme --theme",
+            "ssmcp --title --worker --agent rem": "ssmcp --title --worker --agent rem",
+            "ssmcp sessions create fixture --worker 2 --agent rem":
+                "ssmcp sessions create fixture --worker 2 --agent remote",
+        })
+
+    def test_ssmcp_version_is_top_level_and_new_routes_delegate(self):
+        self.start()
+        self.cases({
+            "ssmcp --vers": "ssmcp --version",
+            "ssmcp --version --al": "ssmcp --version --all",
+            "ssmcp -V --al": "ssmcp -V --all",
+            "ssmcp --all --vers": "ssmcp --all --version",
+            "ssmcp --version --th": "ssmcp --version --th",
+            "ssmcp --theme nord --vers": "ssmcp --theme nord --vers",
+            "ssmcp local --vers": "ssmcp local --vers",
+            "ssmcp paths --vers": "ssmcp paths --vers",
+        })
+        for prefix in ("omztty ssmcp", "omztty ai connect", "zai connect"):
+            with self.subTest(prefix=prefix):
+                self.cases({
+                    prefix + " paths sess": prefix + " paths sessions",
+                    prefix + " --worker 2 --agent rem": prefix + " --worker 2 --agent remote",
+                    prefix + " --version --al": prefix + " --version --all",
+                })
 
     def test_reload_executable_paths_are_absolute_and_never_executed(self):
         self.start()
@@ -558,6 +688,12 @@ class InteractiveCompletion(unittest.TestCase):
             "zcalld library mcp apply --agent gem": "zcalld library mcp apply --agent gemini",
             "ztype candidates --engine kan": "ztype candidates --engine kana",
             "zuse --max-steps 10 human ass": "zuse --max-steps 10 human assist",
+            "zuse mcp ser": "zuse mcp serve",
+            "zuse mcp install co": "zuse mcp install codex",
+            "zuse mcp install cla": "zuse mcp install claude",
+            "zuse mcp install ss": "zuse mcp install ssmcp",
+            "zuse mcp serve --std": "zuse mcp serve --stdio",
+            "zuse mcp --std": "zuse mcp --stdio",
             "ssmcpd serve --portal-state-dir direc":
                 "ssmcpd serve --portal-state-dir 'directory with spaces 中文/'",
             "zcalld library skills install demo --dir file":
