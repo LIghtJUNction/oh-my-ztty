@@ -1,18 +1,18 @@
 {
   "schema": 2,
-  "updated_at": "2026-11-26T08:38:22+00:00",
+  "updated_at": "2026-12-01T20:09:01+00:00",
   "components": {
     "ztty": {
       "repository": "https://github.com/LIghtJUNction/ztty.git",
       "branch": "main",
-      "commit": "5e950caee25fd2a6bb7654e9940df02037089dcf",
-      "observed_at": "2026-11-26T08:38:02+00:00"
+      "commit": "3aae4b91a507b899328e4475e9f7075b6ddce7fe",
+      "observed_at": "2026-11-26T15:26:01+00:00"
     },
     "ssmcp": {
       "repository": "https://github.com/LIghtJUNction/ssmcp.git",
       "branch": "main",
-      "commit": "fc04816d4ad184fad9fa922e412ade6bb0e4edbb",
-      "observed_at": "2026-11-26T08:38:21+00:00"
+      "commit": "83ae9113f10c86709404ebb4ea0cf6307ca31b2f",
+      "observed_at": "2026-12-01T20:09:01+00:00"
     },
     "zshard": {
       "repository": "https://github.com/LIghtJUNction/zshard.git",

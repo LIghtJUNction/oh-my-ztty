@@ -1,6 +1,6 @@
 # Memory and Swap
 
-zmem is the suite's default system memory manager. The release installer sets it up with administrator privileges, enables `zmem.service`, and hands management of existing Swap to zmem. The terminal, shell and AI tools use the same system policy.
+zmem is a separately installed memory manager. Enable its system service when you want it to manage memory pressure and existing Swap. The terminal, shell and AI tools then use the same system policy.
 
 ## See what the system is doing
 
@@ -30,7 +30,7 @@ An empty background scope has no work to constrain or reclaim. zmem applies back
 
 ## Keep background jobs manageable
 
-The suite's source-bundle builder, direct Cargo commands in its component checker, and Project Z's build coordinator automatically start new Cargo builds, checks, tests, benchmarks, Clippy, documentation and compiler jobs in zmem's background class when an active, identity-verified zmem 0.2 or newer is available. This gives the daemon a separate group to budget before the job allocates memory. The existing outer Cargo build lock still coordinates shared build files.
+Direct Cargo commands in the suite's component checker and Project Z's build coordinator automatically start new Cargo builds, checks, tests, benchmarks, Clippy, documentation and compiler jobs in zmem's background class when an active, identity-verified zmem 0.2 or newer is available. This gives the daemon a separate group to budget before the job allocates memory. The existing outer Cargo build lock still coordinates shared build files.
 
 If the required Linux systemd manager or verified zmem daemon is unavailable, the build entry point reports the reason and runs the command normally. Set `ZMEM_BUILD_BACKGROUND=0` for a build batch to keep the caller's current classification. This automatic routing applies to those source entry points' direct Cargo invocations; it does not add `--dedup` or register build memory for merging. Other background commands can use the explicit form below.
 
@@ -61,8 +61,6 @@ Admission does not install a permanent CPU quota or storage bandwidth cap. The [
 ### Reuse compilation work
 
 Keep the shared Cargo target directory when repeating local checks. Fresh temporary target directories cannot reuse that directory's earlier compiled artifacts. The source helpers retain the existing outer build lock and do not move Cargo metadata queries into admission.
-
-Official releases cache Cargo downloads, unpacked registry and Git dependency sources, final outputs and intermediate build artifacts. The cache is separated by architecture, runner and actual Rust toolchain identity, with source and lock identities in the key. Cargo still checks restored fingerprints, and installer, source-lock, smoke and graphical checks continue to run. The first run populates the cache; a warm-cache speedup has not yet been measured. See the [Cargo build-cache documentation](https://doc.rust-lang.org/cargo/reference/build-cache.html) for the separate target and build directories.
 
 Background jobs inherit the managed aggregate's dynamic budget. Starting a background job adds no fixed half-RAM limit to its child scope. During pressure, the daemon calculates the aggregate from current managed usage, available RAM and the configured reserve plus a safety margin. Populated groups share the budget; empty groups receive no share. Existing external limits remain in force.
 
@@ -112,7 +110,7 @@ The earlier [0.2.0 acceptance record](https://github.com/LIghtJUNction/zmem/blob
 
 ## Default policy
 
-The suite ships `config/zmem/zmem.conf`. On first setup, zmem copies this policy to `/etc/zmem/zmem.conf`. Later installs preserve the existing system configuration.
+The installed zmem service reads its system policy from `/etc/zmem/zmem.conf`. Use zmem's own tooling to manage that configuration.
 
 | Setting | Default |
 | --- | --- |
@@ -134,20 +132,13 @@ Use `dedup_enabled = false` to disable zmem's scanning policy; this does not for
 
 ## Setup, updates and recovery
 
-The normal release installation includes system memory setup. For a container, a non-systemd environment or a per-user-only installation, use:
-
-```sh
-sh install.sh --no-memory-manager
-```
-
-This skips system setup and records the choice for future updates. It does not stop an existing system manager. Enable zmem later with:
+The suite installer leaves system memory management alone by default. After independently installing zmem, enable its service with:
 
 ```sh
 omztty memory setup
-omztty update --memory-manager
 ```
 
-`memory setup` installs the bundled version immediately. `update --memory-manager` also records that system memory management should be included in future suite updates. The setup command copies the executable to root-owned `/usr/local/bin/zmem`; the system service runs that copy, independently of the user-writable suite directory.
+`memory setup` enables an existing `zmem.service`. Install or upgrade zmem independently before enabling it.
 
 To restore the memory managers and configuration recorded before zmem took over:
 
@@ -161,4 +152,4 @@ The system memory service has its own lifetime. Removing the per-user terminal s
 sudo /usr/local/bin/zmem rollback
 ```
 
-Package-managed installations can use `omztty memory setup` when their bundle includes zmem. Their ordinary runtime updates continue through the distribution's package manager.
+Use the zmem package or standalone installer to update the service and its executable.

@@ -19,15 +19,16 @@ class ProfileRefresh(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
         self.old = self.add_profile(self.fixture.archive, "0.1.0")
 
-    def add_profile(self, archive, version, extra=False):
+    def add_profile(self, archive, version, extra=False, revision=None):
         f = self.fixture
-        stage = f.work / ("stage-" + version) / "oh-my-ztty"
+        identity = f"{version}-{revision}" if revision else version
+        stage = f.work / ("stage-" + identity) / "oh-my-ztty"
         shutil.copy2(ROOT / "bin/omztty-config", stage / "bin/omztty-config")
         defaults = stage / "components/zrc/profiles/ink"
         nvim = defaults / "files/.config/nvim/lua/zrc"
         nvim.mkdir(parents=True)
         for name in ("context.lua", "custom.lua", "removed.lua"):
-            (nvim / name).write_text("-- shipped " + version + "\n")
+            (nvim / name).write_text("-- shipped " + identity + "\n")
         if extra:
             (nvim / "added.lua").write_text("-- new module\n")
         (defaults / "profile.zdot").write_text("files/.config/nvim\t.config/nvim\n")
@@ -48,7 +49,7 @@ class ProfileRefresh(unittest.TestCase):
     def initialize(self):
         f = self.fixture
         f.install(self.old)
-        f.cli("config", "init")
+        f.cli("config", "init", "--ink")
         self.profile = Path(f.env["XDG_CONFIG_HOME"]) / "oh-my-ztty/profile"
         self.files = self.profile / "files"
         self.nvim = self.files / ".config/nvim/lua/zrc"
@@ -127,6 +128,17 @@ class ProfileRefresh(unittest.TestCase):
         self.exercise_refresh()
         self.assertFalse((self.fixture.home / ".config/nvim").exists())
 
+    def test_rolling_defaults_refresh_when_the_suite_version_is_unchanged(self):
+        self.initialize()
+        f = self.fixture
+        revision = "b" * 40
+        archive = f.bundle("0.1.0", rolling=revision)
+        f.install(self.add_profile(archive, "0.1.0", revision=revision))
+        f.cli("config", "refresh")
+        self.assertEqual((self.nvim / "context.lua").read_text(),
+                         f"-- shipped 0.1.0-{revision}\n")
+        self.assertIn("already current", f.cli("config", "refresh").stdout)
+
     def test_missing_baseline_rejects_without_edits(self):
         self.initialize()
         shutil.rmtree(self.profile / ".baseline")
@@ -204,7 +216,7 @@ class ProfileRefresh(unittest.TestCase):
         f = self.fixture
         runtime = f.work / "system/usr/lib/oh-my-ztty"
         shutil.copytree(f.work / "stage-0.1.0/oh-my-ztty", runtime)
-        f.run_command(["sh", runtime / "bin/omztty", "config", "init"])
+        f.run_command(["sh", runtime / "bin/omztty", "config", "init", "--ink"])
         profile = Path(f.env["XDG_CONFIG_HOME"]) / "oh-my-ztty/profile"
         context = profile / "files/.config/nvim/lua/zrc/context.lua"
         self.assertEqual(context.read_text(), "-- shipped 0.1.0\n")

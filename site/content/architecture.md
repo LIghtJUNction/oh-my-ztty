@@ -30,7 +30,7 @@ The bundled ssmcp retains its existing Rust standard-library and networking depe
 
 zrc supplies Lua for Neovim 0.11+ and each application's native configuration files. Applications load those files directly; no separate configuration process runs. zfetch is a native Rust `no_std` utility without crate dependencies and runs only when requested.
 
-Development scripts and build tools are outside the installed native dependency graph. Installing a release and using its configuration commands require neither Rust nor Python.
+Development scripts and build tools are outside the installed native dependency graph. The dotfile generation commands use Python 3 and the native zdot planner.
 
 ## Source and artifact pins
 

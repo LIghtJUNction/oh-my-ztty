@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""Activate versioned snapshots of a zdot profile."""
+
+import argparse
+from contextlib import contextmanager, ExitStack
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+
+class ActivationError(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise ActivationError(message)
+
+
+def exists(path):
+    return os.path.lexists(path)
+
+
+def identity(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    return [info.st_dev, info.st_ino]
+
+
+@contextmanager
+def directory(path, create=False):
+    """Pin each path component and refuse symlinked parents."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open("/", flags)
+    try:
+        for name in path.parts[1:]:
+            if create:
+                try:
+                    os.mkdir(name, mode=0o755, dir_fd=fd)
+                    os.fsync(fd)
+                except FileExistsError:
+                    pass
+            child = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def check_parents(path):
+    parent = path.parent
+    while not exists(parent):
+        parent = parent.parent
+    with directory(parent):
+        pass
+
+
+def private(path):
+    with directory(path) as fd:
+        info = os.fstat(fd)
+        require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0,
+                f"state directory must be private and owned by this user: {path}")
+
+
+def read_json(path, default=None):
+    if not exists(path):
+        return default
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), f"invalid state file: {path}")
+        return json.load(stream)
+
+
+def publish(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
+        scratch = Path(output.name)
+        try:
+            json.dump(value, output, ensure_ascii=False)
+            output.flush()
+            os.fsync(output.fileno())
+            os.replace(scratch, path)
+            fsync_directory(path.parent)
+        finally:
+            scratch.unlink(missing_ok=True)
+
+
+def fsync_directory(path):
+    with directory(path) as fd:
+        os.fsync(fd)
+
+
+def move(source, target, expected):
+    with directory(source.parent) as source_fd, directory(target.parent, True) as target_fd:
+        info = os.stat(source.name, dir_fd=source_fd, follow_symlinks=False)
+        require([info.st_dev, info.st_ino] == expected, f"file changed during activation: {source}")
+        # renameat2(RENAME_NOREPLACE) also supports an original that is a directory.
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        if rename(source_fd, os.fsencode(source.name), target_fd, os.fsencode(target.name), 1) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), str(target))
+        os.fsync(source_fd)
+        os.fsync(target_fd)
+
+
+def ensure_link(path, target, present):
+    with directory(path.parent, create=present) as fd:
+        if present:
+            os.symlink(target, path.name, dir_fd=fd)
+        else:
+            require(os.readlink(path.name, dir_fd=fd) == target, f"link changed during activation: {path}")
+            os.unlink(path.name, dir_fd=fd)
+        os.fsync(fd)
+
+
+def replace_link(path, expected, desired, temporary):
+    with directory(path.parent) as fd:
+        try:
+            current = os.readlink(path.name, dir_fd=fd)
+            require(current in (expected, desired), f"link changed during activation: {path}")
+            if current == expected:
+                try:
+                    os.symlink(desired, temporary, dir_fd=fd)
+                except FileExistsError:
+                    require(os.readlink(temporary, dir_fd=fd) == desired,
+                            f"temporary activation link was replaced: {path.parent / temporary}")
+                os.replace(temporary, path.name, src_dir_fd=fd, dst_dir_fd=fd)
+        finally:
+            # A process interrupted before replace can leave its staged link.
+            try:
+                if os.readlink(temporary, dir_fd=fd) in (expected, desired):
+                    os.unlink(temporary, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+            os.fsync(fd)
+
+
+def run_step(step, undo=False):
+    action, raw_path, value, *rest = step
+    path = Path(raw_path)
+    if action == "move":
+        destination = Path(value)
+        expected, = rest
+        if undo:
+            path, destination = destination, path
+        if identity(path) == expected:
+            move(path, destination, expected)
+        else:
+            require(identity(destination) == expected,
+                    f"cannot locate original during recovery: {path}")
+        return
+    if action == "replace":
+        desired, temporary = rest
+        if undo:
+            value, desired = desired, value
+        replace_link(path, value, desired, temporary)
+        return
+    present = (action == "link") != undo
+    if exists(path):
+        require(path.is_symlink() and os.readlink(path) == value,
+                f"unexpected file during activation: {path}")
+        if not present:
+            ensure_link(path, value, False)
+    elif present:
+        ensure_link(path, value, True)
+
+
+def move_step(path, destination):
+    index = identity(path)
+    require(index is not None, f"missing original: {path}")
+    return ["move", str(path), str(destination), index]
+
+
+def archived_profile(path):
+    rows = []
+    for line in path.read_text().split("\n"):
+        if line.strip() and not line.lstrip().startswith("#"):
+            source, target = line.removesuffix("\r").split("\t")
+            validate_relative(source)
+            validate_relative(target)
+            rows.append((source, target))
+    require(len({target for _, target in rows}) == len(rows), "duplicate legacy destination")
+    return rows
+
+
+def validate_relative(path):
+    require(path and all(part not in ("", ".", "..") for part in path.split("/"))
+            and not any(ord(char) < 32 or ord(char) == 127 for char in path),
+            f"invalid relative path: {path!r}")
+
+
+def overlap(left, right):
+    return left == right or left in right.parents or right in left.parents
+
+
+def payload(parent, name, destination, digest):
+    """Hash the selected tree and optionally write a read-only snapshot."""
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    mode = stat.S_IMODE(info.st_mode) & 0o555
+    digest.update(json.dumps([name, stat.S_IFMT(info.st_mode), mode]).encode())
+    if stat.S_ISDIR(info.st_mode):
+        if destination:
+            destination.mkdir()
+        fd = os.open(name, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            for item in sorted(os.listdir(fd)):
+                payload(fd, item, destination / item if destination else None, digest)
+        finally:
+            os.close(fd)
+        if destination:
+            destination.chmod(mode)
+            fsync_directory(destination)
+    elif stat.S_ISREG(info.st_mode):
+        digest.update(str(info.st_size).encode() + b"\0")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(name, flags, dir_fd=parent), "rb") as source, ExitStack() as stack:
+            opened = os.fstat(source.fileno())
+            require(stat.S_ISREG(opened.st_mode) and opened.st_ino == info.st_ino
+                    and opened.st_dev == info.st_dev, f"source changed while reading: {name}")
+            copy = stack.enter_context(destination.open("xb")) if destination else None
+            while chunk := source.read(128 * 1024):
+                digest.update(chunk)
+                if copy:
+                    copy.write(chunk)
+            after = os.fstat(source.fileno())
+            require((opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
+                    == (after.st_size, after.st_mtime_ns, after.st_ctime_ns),
+                    f"source changed while reading: {name}")
+            if copy:
+                copy.flush()
+                os.fchmod(copy.fileno(), mode)
+                os.fsync(copy.fileno())
+    else:
+        raise ActivationError(f"snapshot requires regular files and directories: {name}")
+
+
+class Deployment:
+    def __init__(self, options, native):
+        self.options = options
+        self.native = native
+        require(not any(char in str(options.root) + str(options.target) for char in "\r\n\t"),
+                "repository and target paths must be single-line")
+        self.root = options.root.resolve(strict=True)
+        self.target = options.target.resolve(strict=True)
+        self.base = options.state_dir or self.target / ".zdot-state"
+        require(self.base.is_absolute() and ".." not in self.base.parts
+                and not overlap(self.root, self.base) and self.base not in self.target.parents
+                and self.base != self.target, "state directory overlaps the repository or target")
+        validate_relative(options.profile)
+        self.owner = [str(self.root), options.profile, str(self.target)]
+        key = hashlib.sha256(json.dumps(self.owner).encode()).hexdigest()[:24]
+        self.state = self.base / f"generations-{key}"
+        self.history = self.state / "generations"
+        self.originals = self.state / "originals"
+        self.current = self.state / "current.json"
+        self.pending = self.state / "pending.json"
+        self.progress = self.state / "progress.json"
+
+    def initialize(self):
+        if not exists(self.base):
+            with directory(self.base.parent, True):
+                self.base.mkdir(mode=0o700, exist_ok=True)
+        private(self.base)
+        if not exists(self.state):
+            self.state.mkdir(mode=0o700)
+            fsync_directory(self.base)
+        private(self.state)
+        owner = self.state / "owner.json"
+        if not exists(owner):
+            require(not any(self.state.iterdir()), f"activation state has no owner: {self.state}")
+            publish(owner, self.owner)
+        require(read_json(owner) == self.owner, f"activation state has another owner: {self.state}")
+        for path in (self.history, self.originals):
+            path.mkdir(mode=0o700, exist_ok=True)
+            private(path)
+
+    @contextmanager
+    def locked(self):
+        with directory(self.target) as fd, ExitStack() as stack:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            legacy_lock = self.target / ".zdot.lock"
+            if exists(legacy_lock) or self.options.state_dir is None:
+                lock = os.open(legacy_lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+                stack.callback(os.close, lock)
+                require(stat.S_ISREG(os.fstat(lock).st_mode), f"invalid lock: {legacy_lock}")
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            self.initialize()
+            yield
+
+    def recover(self):
+        pending = read_json(self.pending)
+        if pending is None:
+            self.progress.unlink(missing_ok=True)
+            return
+        if read_json(self.current) != pending["next"]:
+            for index in range(read_json(self.progress, 0), 0, -1):
+                run_step(pending["steps"][index - 1], undo=True)
+                publish(self.progress, index - 1)
+        self.pending.unlink()
+        fsync_directory(self.state)
+        self.progress.unlink(missing_ok=True)
+
+    def transact(self, steps, generation):
+        previous = read_json(self.current, {})
+        next_active = {"generation": generation, "previous": previous.get("generation"),
+                       "transaction": uuid.uuid4().hex}
+        publish(self.pending, {"steps": steps, "next": next_active})
+        try:
+            for index, step in enumerate(steps, 1):
+                publish(self.progress, index)
+                run_step(step)
+            publish(self.current, next_active)
+        except (Exception, KeyboardInterrupt):
+            self.recover()
+            if read_json(self.current) != next_active:
+                raise
+        self.recover()
+
+    def declared(self):
+        args = [self.native, "plan", "--root", str(self.root), "--target", str(self.target),
+                "--profile", self.options.profile, "--json"]
+        if self.options.state_dir:
+            args.extend(["--state-dir", str(self.base)])
+        result = subprocess.run(args, check=True, stdout=subprocess.PIPE)
+        return [(row["source"], row["destination"]) for row in json.loads(result.stdout)["entries"]]
+
+    def legacy(self):
+        if not exists(self.base):
+            return None
+        private(self.base)
+        old_root = str(self.options.from_root or self.root)
+        require(Path(old_root).is_absolute(), "--from-root must be an absolute path")
+        wanted = [old_root, self.options.profile]
+        if self.options.state_dir:
+            wanted.append(str(self.target))
+        matches = []
+        for item in self.base.iterdir():
+            if len(item.name) != 16 or any(char not in "0123456789abcdef" for char in item.name):
+                continue
+            private(item)
+            if (item / "owner").read_text().splitlines() == wanted:
+                matches.append(item)
+        require(len(matches) <= 1, "multiple matching legacy deployments")
+        return matches[0] if matches else None
+
+    def import_legacy(self, journal, rows):
+        require((journal / "complete").is_file(), f"legacy deployment needs recovery: {journal}")
+        legacy_rows = archived_profile(journal / "profile")
+        require(sorted(legacy_rows) == sorted(rows), "migration requires the deployed manifest's mappings")
+        owner_root = Path((journal / "owner").read_text().splitlines()[0])
+        private(journal / "backups")
+        slots = {entry.name for entry in (journal / "backups").iterdir()}
+        old_links = {}
+        moves = []
+        for index, (source, target) in enumerate(legacy_rows):
+            destination = self.target / target
+            check_parents(destination)
+            require(destination.is_symlink(), f"legacy deployment link is missing: {destination}")
+            actual = os.readlink(destination)
+            require(actual in (str(self.root / source), str(owner_root / source)),
+                    f"legacy deployment link was replaced: {destination}")
+            old_links[target] = actual
+            slot = f"{index:03d}"
+            if slot in slots:
+                moves.append(move_step(journal / "backups" / slot, self.original(target)))
+                slots.remove(slot)
+        require(not slots, f"unknown legacy backup slots in {journal}")
+        return old_links, moves
+
+    def original(self, target):
+        return self.originals / hashlib.sha256(target.encode()).hexdigest()
+
+    def generation(self, number):
+        require(isinstance(number, int) and number > 0, "invalid generation number")
+        return self.history / str(number)
+
+    def rows(self, number):
+        if number is None:
+            return []
+        return read_json(self.generation(number) / "manifest.json")["rows"]
+
+    def links(self, rows, generation):
+        if generation is None:
+            return {}
+        prefix = self.generation(generation) / "files"
+        return {target: str(prefix / source) for source, target in rows}
+
+    def snapshot(self, rows, stage=None, repository=None):
+        source_root = repository or self.root
+        digest = hashlib.sha256(json.dumps(sorted(rows), ensure_ascii=False).encode())
+        sources = sorted({source for source, _ in rows})
+        roots = []
+        for source in sources:
+            if any(source.startswith(parent + "/") for parent in roots):
+                continue
+            roots.append(source)
+            path = source_root / source
+            dest = stage / source if stage else None
+            if dest:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+            digest.update(source.encode() + b"\0")
+            with directory(path.parent) as fd:
+                payload(fd, path.name, dest, digest)
+        return digest.hexdigest()
+
+    def transition(self, old_links, new_links, imported=()):
+        steps = []
+        actions = []
+        for previous in old_links.keys() - new_links.keys():
+            for desired in new_links.keys() - old_links.keys():
+                require(not overlap(Path(previous), Path(desired)),
+                        f"an old and new destination overlap: {previous}, {desired}")
+        for target in sorted(old_links.keys() | new_links.keys()):
+            path = self.target / target
+            require(not overlap(path, self.base) and not overlap(path, self.root),
+                    f"destination overlaps the state directory or repository: {path}")
+            check_parents(path)
+            old = old_links.get(target)
+            new = new_links.get(target)
+            original = self.original(target)
+            if old is not None and exists(path):
+                require(path.is_symlink() and os.readlink(path) == old,
+                        f"managed destination was replaced: {path}")
+                if old == new:
+                    actions.append(("keep", target))
+                    continue
+                if new is not None:
+                    steps.append(["replace", str(path), old, new, f".zdot-link-{uuid.uuid4().hex}"])
+                    actions.append(("replace", target))
+                    continue
+                steps.append(["unlink", str(path), old])
+            if new is None:
+                if exists(original):
+                    steps.append(move_step(original, path))
+                    actions.append(("restore", target))
+                else:
+                    actions.append(("remove", target))
+                continue
+            action = "link"
+            if old is None:
+                require(not exists(original), f"unclaimed backup already exists: {original}")
+                if exists(path):
+                    action = "backup-and-link" if self.options.backup else "conflict"
+                    if self.options.backup:
+                        steps.append(move_step(path, original))
+            steps.append(["link", str(path), new])
+            actions.append((action, target))
+        return [*imported, *steps], actions
+
+    def run(self):
+        operation = self.options.operation
+        old = read_json(self.current, {})
+        active = old.get("generation")
+        old_links = self.links(self.rows(active), active)
+        if operation == "generations":
+            values = [dict(read_json(self.generation(number) / "manifest.json"),
+                           generation=number, current=number == active)
+                      for number in sorted(self.numbers(), reverse=True)]
+            if self.options.json:
+                print(json.dumps(values, ensure_ascii=False))
+            else:
+                for value in values:
+                    print(value["generation"], time.strftime("%F %T", time.localtime(value["created"])),
+                          "(current)" if value["current"] else "")
+            return
+        if operation == "status":
+            actions = []
+            for path, link in sorted(old_links.items()):
+                destination = self.target / path
+                okay = destination.is_symlink() and os.readlink(destination) == link and destination.exists()
+                actions.append(("keep" if okay else "drift", path))
+            self.output(actions, active)
+            return 3 if any(action != "keep" for action, _ in actions) else 0
+
+        from_journal = None
+        imported = []
+        rows = []
+        number = None
+        digest = None
+        new_generation = False
+        if operation in ("switch", "apply", "migrate", "plan"):
+            rows = self.declared()
+            if operation == "migrate":
+                require(active is None, "a generation is already active")
+                from_journal = self.legacy()
+                require(from_journal is not None, "matching legacy deployment not found")
+                old_links, imported = self.import_legacy(from_journal, rows)
+            elif active is None:
+                require(self.legacy() is None, "legacy deployment exists; use dot migrate first")
+            if rows:
+                digest = self.snapshot(rows)
+                if active is not None and read_json(self.generation(active) / "manifest.json")["digest"] == digest:
+                    require(self.snapshot(rows, repository=self.generation(active) / "files") == digest,
+                            "current snapshot changed on disk")
+                    number = active
+                else:
+                    number = max(self.numbers(), default=0) + 1
+                    new_generation = True
+        elif operation == "rollback":
+            number = self.options.generation or old.get("previous")
+            require(number is not None, "no previous generation to roll back to")
+            metadata = read_json(self.generation(number) / "manifest.json")
+            require(metadata is not None, f"generation does not exist: {number}")
+            rows = metadata["rows"]
+            require(self.snapshot(rows, repository=self.generation(number) / "files") == metadata["digest"],
+                    f"generation {number} changed on disk")
+
+        steps, actions = self.transition(old_links, self.links(rows, number), imported)
+        if self.options.dry_run or operation == "plan":
+            self.output(actions, number)
+            return
+        require(not any(action == "conflict" for action, _ in actions),
+                "existing destinations: " + ", ".join(path for action, path in actions if action == "conflict")
+                + " (use --backup to save them)")
+        if from_journal:
+            steps.append(move_step(from_journal, self.state / "legacy"))
+        if not steps and number == active:
+            self.output(actions, active)
+            return
+        if new_generation:
+            self.save(number, rows, digest)
+        self.transact(steps, number)
+        self.output(actions, number)
+
+    def numbers(self):
+        if not self.history.exists():
+            return []
+        return [int(path.name) for path in self.history.iterdir() if path.name.isascii() and path.name.isdecimal()]
+
+    def save(self, number, rows, digest):
+        scratch = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=self.history))
+        try:
+            files = scratch / "files"
+            files.mkdir()
+            require(self.snapshot(rows, stage=files) == digest, "sources changed during snapshot creation")
+            for path, folders, _ in os.walk(files):
+                if folders:
+                    fsync_directory(Path(path))
+            fsync_directory(files)
+            publish(scratch / "manifest.json", {"rows": rows, "digest": digest, "created": time.time()})
+            os.rename(scratch, self.generation(number))
+            fsync_directory(self.history)
+        finally:
+            if scratch.exists():
+                for path, _, _ in os.walk(scratch):
+                    Path(path).chmod(0o700)
+                shutil.rmtree(scratch)
+
+    def output(self, actions, number):
+        if self.options.json:
+            print(json.dumps({"schema": "omztty.dot.activation.v1", "generation": number, "entries": [
+                {"destination": path, "action": action} for action, path in actions
+            ]}, ensure_ascii=False))
+        else:
+            for action, path in actions:
+                print(f"{action}\t{path}")
+            if number is not None:
+                print(f"Generation {number}")
+
+
+def main(argv):
+    native = os.environ.get("OMZTTY_ZDOT")
+    if not native:
+        sibling = Path(__file__).with_name("zdot")
+        native = str(sibling) if sibling.is_file() else shutil.which("zdot")
+    require(native, "zdot is required for profile validation")
+    arguments = iter(argv)
+    for argument in arguments:
+        if argument in ("--root", "--target", "--state-dir", "--profile", "--from-root"):
+            next(arguments, None)
+        elif argument in ("sync", "init", "--version", "-V"):
+            os.execv(native, [native, *argv])
+        elif not argument.startswith("-"):
+            break
+    if not argv:
+        argv = ["--help"]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("plan", "status", "apply", "remove", "switch", "rollback",
+                                              "generations", "migrate"))
+    parser.add_argument("generation", nargs="?", type=int)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--target", type=Path, default=Path.home())
+    parser.add_argument("--state-dir", type=Path)
+    parser.add_argument("--profile", default="profile.zdot")
+    parser.add_argument("--from-root", type=Path)
+    parser.add_argument("--backup", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    options = parser.parse_intermixed_args(argv)
+    require(options.generation is None or options.operation == "rollback", "only rollback takes a generation")
+    require(options.from_root is None or options.operation == "migrate", "only migrate takes --from-root")
+    require(not options.backup or options.operation in ("plan", "apply", "switch", "rollback"),
+            "--backup is only valid for plan, apply, switch or rollback")
+    require(not options.dry_run or options.operation in ("switch", "migrate", "rollback", "remove"),
+            "--dry-run is only valid for switch, migrate, rollback or remove")
+    deployment = Deployment(options, native)
+    if (options.operation in ("plan", "status", "apply", "remove")
+            and not exists(deployment.state)):
+        os.execv(native, [native, *argv])
+    if options.operation in ("plan", "status", "generations") or options.dry_run:
+        with directory(deployment.target) as fd:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            if exists(deployment.state):
+                private(deployment.base)
+                private(deployment.state)
+                require(read_json(deployment.state / "owner.json") == deployment.owner,
+                        f"activation state has another owner: {deployment.state}")
+            require(not exists(deployment.pending), "activation was interrupted; run a mutating command to recover")
+            return deployment.run()
+    with deployment.locked():
+        deployment.recover()
+        return deployment.run()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)
+    except (ActivationError, OSError, ValueError, KeyboardInterrupt) as error:
+        print(f"omztty dot: {error}", file=sys.stderr)
+        sys.exit(2)

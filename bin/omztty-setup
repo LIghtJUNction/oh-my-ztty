@@ -4,7 +4,7 @@ emulate -LR zsh
 setopt err_exit no_unset pipe_fail
 umask 077
 root=${OMZTTY_ROOT:?run this through omztty}
-source "$root/bin/omztty-sync"
+source "${OMZTTY_LIBEXEC:-$root/bin}/omztty-sync"
 
 setup_usage() {
     cat <<'EOF'
@@ -80,9 +80,9 @@ if [[ $setup_mode == from ]]; then
     [[ ! -e $setup_stage/repository ]] || sync_die 'profile appeared during restore; existing files were preserved'
 fi
 
-"$root/bin/omztty" rc init
+"${OMZTTY_LAUNCHER:-$root/bin/omztty}" rc init
 if (( setup_install_rc )) || { [[ $setup_mode == interactive ]] && setup_confirm 'Load oh-my-ztty settings from your zsh rc file?'; }; then
-    "$root/bin/omztty" rc install
+    "${OMZTTY_LAUNCHER:-$root/bin/omztty}" rc install
 fi
 
 if [[ $setup_mode == interactive ]]; then

@@ -8,28 +8,28 @@
 
 ## 安装
 
-### 用户级发行包
+### Linux 安装器
 
-先下载并查看安装脚本，再执行：
+图形终端 `ztty` 由系统包管理器安装和更新。先下载并查看套件安装脚本，再执行。
 
 ```sh
-curl -fLO https://github.com/LIghtJUNction/oh-my-ztty/releases/latest/download/install.sh
+curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
 sh install.sh
-~/.local/bin/omztty shell
+omztty shell
 ```
 
-支持 Linux x86_64、ARM64。系统需提供 zsh 5.9+；图形终端使用 X11/XWayland，正式构建在 Ubuntu 24.04 验证。安装包包含七个 Project Z 组件的运行程序或原生配置，终端套件按用户安装，默认通过 sudo 将 zmem 安装为系统内存管理器。使用 `--no-memory-manager` 可跳过系统设置；重复安装会记住该选择，无需在安装时配置 Rust 或 Python。使用编辑器配置需要另行安装 Neovim 0.11+；日常运行和配置部署也不需要 Rust 或 Python。
+支持 Linux x86_64 和 ARM64。Arch Linux 默认走系统包管理器。其他 Linux 发行版可运行 `sh install.sh --user`，把启动器和预设装到当前账号。组件按需单独安装，包名和可选功能见[安装说明](docs/installation.md)。
 
 ### Arch Linux（AUR）
 
-通过 AUR 助手安装 [oh-my-ztty-bin](https://aur.archlinux.org/packages/oh-my-ztty-bin)：
+通过 AUR 助手安装 [oh-my-ztty-git](https://aur.archlinux.org/packages/oh-my-ztty-git)：
 
 ```sh
-yay -S oh-my-ztty-bin
+yay -S oh-my-ztty-git
 omztty doctor
 ```
 
-系统软件包通过 AUR 助手更新，配置采用仍需执行下方命令。卸载软件包前，先运行 `omztty config remove` 恢复原配置，再通过包管理器移除软件包。未使用 AUR 助手时，可按[安装说明](docs/installation.md#arch-linux-aur)使用 `makepkg` 安装。
+从 `oh-my-ztty-bin` 迁移时，同意替换旧包即可。之后用 `omztty update` 更新套件，或用 `yay -Syu --devel` 把滚动包纳入系统更新。配置仍按以下命令显式采用。卸载软件包前，先运行 `omztty config remove` 恢复原配置，再通过包管理器移除软件包。未使用 AUR 助手时，可按[安装说明](docs/installation.md#arch-linux-aur)使用 `makepkg` 安装。
 
 ## 七个独立项目
 
@@ -43,11 +43,11 @@ omztty doctor
 | [ssmcp](https://github.com/LIghtJUNction/ssmcp) | 按需把工作区接入 AI 的 MCP 工具 |
 | [zmem](https://github.com/LIghtJUNction/zmem) | 默认系统内存与 Swap 管理器，提供压力观测、后台任务约束和自适应交换空间 |
 
-开发时同步各组件默认分支的最新源码，Git 子模块与 `dependencies.lock.json` 共同记录本次构建选用的提交。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
+滚动包只放 oh-my-ztty 自己的启动脚本、预设和补全。`BUILD.json` 记录套件提交，独立工具交给系统包管理器或各自的安装器更新。[0.2.6 发布记录](docs/reports/0.2.6/release.zh-CN.md)保留该已发布版本的组件组合与验收结果。zsh、Neovim 等系统应用需单独安装。进入 shell 后，可按需查看系统概况或启动 AI 连接。zfetch 的 Arch Linux 包名为 `zfetch-project-z` 与 `zfetch-project-z-bin`，发布状态见其仓库说明。
 
-## 默认内存管理
+## 系统内存管理
 
-安装器默认启用 zmem 系统服务，接管现有 Swap，把初始方案保存到 `/etc/zmem/zmem.conf`，后续升级保留本机配置。查看状态和策略，或把编译任务纳入后台管理：
+需要内存和 Swap 管理时单独安装 zmem。套件安装时默认不启用系统服务。
 
 ```sh
 omztty memory status --json --processes
@@ -55,7 +55,7 @@ omztty memory plan --json
 omztty memory run --class background -- cargo build
 ```
 
-`omztty memory setup` 可在跳过初次设置后启用 zmem；`omztty memory rollback` 恢复接管前记录的管理器与配置。系统服务运行 root 所有的 `/usr/local/bin/zmem`，独立于用户目录中的套件。卸载终端套件会保留系统内存服务；已卸载后仍可用 `sudo /usr/local/bin/zmem rollback` 恢复。默认参数和命令见[内存管理说明](site/content/memory.md)。
+`omztty memory setup` 可启用已经独立安装的 `zmem.service`。之前用 zmem 接管过内存管理的机器，可用 zmem 自带的回滚命令恢复。默认参数和命令见[内存管理说明](site/content/memory.md)。
 
 ## Ink 默认外观
 
@@ -100,20 +100,20 @@ GitHub 引导需要 `gh auth login --hostname github.com`，Git 提交需要已�
 
 ### 应用配置
 
-先准备可编辑配置并查看部署计划，再备份已有文件、应用链接：
+`omztty config init` 创建空配置。把要管理的文件放入 `files/`，在 `profile.zdot` 声明各自的目标路径。想直接采用 Ink 预设，可以在设置 shell 前运行下面的命令。
 
 ```sh
-omztty config init
+omztty config init --ink
 omztty config plan --json
 omztty config apply --backup
 omztty config status
 ```
 
-统一配置覆盖 zsh、ztty、Neovim、Kitty、Foot、Ghostty、tmux、fzf、bat、ripgrep 和 Git 显示设置；应用程序本身单独安装。Git 配色通过配置说明中的显式 include 启用。采用配置后重新打开终端，账户的登录 shell 记录保持原值。
+Ink 覆盖 zsh、ztty、Neovim、Kitty、Foot、Ghostty、tmux、fzf、bat、ripgrep 和 Git 显示设置。应用程序单独安装。Git 配色通过配置说明中的显式 include 启用。
 
 编辑源文件位于 `~/.config/oh-my-ztty/profile/`，个人 shell 片段放在 `profile/shell/rc.d/`，个人补全放在 `~/.config/oh-my-ztty/completions/`；已有的 `local.zsh` 仍会加载。对应 XDG 配置可改变这些位置；HOME 配置部署要求 `XDG_CONFIG_HOME` 位于 HOME 内。
 
-升级后运行 `omztty config refresh`，即可更新尚未自行修改的默认文件；个人编辑、新增文件和主动删除的文件会保留。`omztty config remove` 恢复采用配置前保存的文件。用户级安装的 `omztty uninstall` 会先恢复这个受管理的 profile；恢复失败时保留运行程序供修复。通过 `omztty dot` 部署的其他仓库独立管理。完整位置与恢复步骤见[配置说明](docs/configuration.md)。
+升级后可用 `omztty config refresh` 更新尚未自行修改的 Ink 文件。`omztty config remove` 恢复部署时备份的原件。完整位置与恢复步骤见[配置说明](docs/configuration.md)。
 
 ## 常用命令
 
@@ -121,7 +121,7 @@ omztty config status
 omztty terminal        # 用 ztty 打开预设 shell
 omztty shell           # 在当前终端体验
 omztty info            # 按需运行 zfetch，显示系统概况
-omztty zfetch          # 直接运行套件中的 zfetch
+omztty zfetch          # 直接运行系统已安装的 zfetch
 omztty doctor          # 检查组件、系统依赖和 zmem 服务
 omztty memory          # 查看内存压力和 Swap
 omztty config audit    # 检查统一配置及已知旧 shell 框架位置
@@ -151,6 +151,6 @@ python3 scripts/workspace.py check
 python3 scripts/build_bundle.py
 ```
 
-`sync` 默认获取七个组件的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。打包时通过 Cargo `--locked` 从记录的源码编译五个原生程序，沿用已有的共享构建目录配置。
+`sync` 默认获取七个组件的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。这些记录用于联调。打包只需套件本身的源码。
 
 开发、测试和显式发布步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。性能数字与测量范围见[性能记录](docs/performance.md)。项目采用 MIT 许可证。

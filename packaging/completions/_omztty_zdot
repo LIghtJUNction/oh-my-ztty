@@ -6,11 +6,15 @@ local -a options=(
     '(-V --version)'{-V,--version}'[Show version]'
 )
 local action=''
+local commands='init plan apply status remove sync'
+if [[ ${_omztty_dot_generations:-0} == 1 ]]; then
+    commands+=' switch generations rollback migrate'
+fi
 local -i index=2
 while (( index < CURRENT )); do
     case $words[index] in
-        --root|--target|--profile|--state-dir) (( index += 2 )) ;;
-        --root=*|--target=*|--profile=*|--state-dir=*|--backup|--json|-h|--help|-V|--version)
+        --root|--target|--profile|--state-dir|--from-root) (( index += 2 )) ;;
+        --root=*|--target=*|--profile=*|--state-dir=*|--from-root=*|--backup|--dry-run|--json|-h|--help|-V|--version)
             (( ++index )) ;;
         *) action=$words[index]; break ;;
     esac
@@ -29,7 +33,17 @@ case $action in
             '--state-dir[Private journal directory]:directory:_omztty_directories'
             '--json[Emit machine-readable output]'
         )
-        [[ $action == (plan|apply) ]] && options+=('--backup[Preserve conflicting files]')
-        _arguments "$options[@]" '1:command:(init plan apply status remove sync)'
+        [[ $action == (plan|apply|switch|rollback) ]] && options+=('--backup[Preserve conflicting files]')
+        if [[ ${_omztty_dot_generations:-0} == 1 ]]; then
+            [[ $action == (switch|migrate|rollback|remove) ]] &&
+                options+=('--dry-run[Preview activation without writing]')
+            [[ $action == migrate ]] &&
+                options+=('--from-root[Former repository directory]:directory:_omztty_directories')
+        fi
+        if [[ $action == rollback && ${_omztty_dot_generations:-0} == 1 ]]; then
+            _arguments "$options[@]" "1:command:($commands)" '2:generation number:'
+        else
+            _arguments "$options[@]" "1:command:($commands)"
+        fi
         ;;
 esac

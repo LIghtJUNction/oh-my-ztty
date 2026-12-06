@@ -1,4 +1,34 @@
 # Ink uses only zsh builtins; zshard owns Git refresh and command timing.
+# Shorten each parent directory to its shortest unique prefix; keep the last in full.
+_omztty_short_path() {
+  emulate -L zsh
+  setopt nullglob nonomatch
+  local full=${(%):-%~} cur short part
+  local -a parts sibs
+  local -i i n len
+  if [[ $full == '~'* ]]; then cur=$HOME/ short='~' full=${full#\~}; else cur=/ short=''; fi
+  parts=("${(@s:/:)full}")
+  parts=("${(@)parts:#}")
+  n=${#parts}
+  (( n )) || { REPLY=${short:-/}; return; }
+  for (( i=1; i<=n; ++i )); do
+    part=$parts[i]
+    if (( i < n )); then
+      len=1
+      while (( len < ${#part} )); do
+        sibs=( ${cur}${(b)part[1,len]}*(-/N) )
+        (( ${#sibs} <= 1 )) && break
+        (( ++len ))
+      done
+      short+=/${part[1,len]}
+    else
+      short+=/$part
+    fi
+    cur+=$part/
+  done
+  REPLY=$short
+}
+
 _omztty_ink_prompt() {
   emulate -L zsh
   local exit_code=$1 elapsed=$2 details='' begin='' end='' indicator='❯'
@@ -18,7 +48,9 @@ _omztty_ink_prompt() {
     begin=$'%{\e]133;A\a%}'
     end=$'%{\e]133;B\a%}'
   fi
-  PROMPT=$'\n'"${begin}%F{$text}%B%3~%b%f${details}"$'\n'"%F{$accent}${indicator}%f ${end}"
+  _omztty_short_path
+  local where=${REPLY//\%/%%}
+  PROMPT=$'\n'"${begin}%F{$text}%B${where}%b%f${details}"$'\n'"%F{$accent}${indicator}%f ${end}"
   RPROMPT=''
   return 0
 }

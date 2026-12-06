@@ -43,7 +43,7 @@ safe_directory() {
 }
 initialize() {
     safe_directory "$profile"
-    "$root/bin/omztty" config init >/dev/null || return
+    "${OMZTTY_LAUNCHER:-$root/bin/omztty}" config init >/dev/null || return
     safe_directory "$shell_dir/rc.d"
     command mkdir -p -- "$shell_dir/rc.d" || return
     if [[ ! -e $shell_dir/env.tsv && ! -L $shell_dir/env.tsv ]]; then
@@ -348,6 +348,8 @@ rc_hook() {
 if [[ -z ${_OMZTTY_SETTINGS_LOADED:-} ]]; then
     if (( $+commands[omztty] )) && [[ -r "${commands[omztty]:A:h:h}/config/zsh/settings.zsh" ]]; then
         source "${commands[omztty]:A:h:h}/config/zsh/settings.zsh"
+    elif (( $+commands[omztty] )) && [[ -r "${commands[omztty]:A:h:h}/share/oh-my-ztty/config/zsh/settings.zsh" ]]; then
+        source "${commands[omztty]:A:h:h}/share/oh-my-ztty/config/zsh/settings.zsh"
     elif [[ -r "${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty/current/config/zsh/settings.zsh" ]]; then
         source "${XDG_DATA_HOME:-$HOME/.local/share}/oh-my-ztty/current/config/zsh/settings.zsh"
 EOF

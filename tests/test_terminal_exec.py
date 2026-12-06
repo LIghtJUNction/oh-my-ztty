@@ -23,7 +23,7 @@ class TerminalExec(unittest.TestCase):
         (self.runtime / "VERSION").write_text("test-version\n")
         (self.runtime / "config/ztty").mkdir(parents=True)
         (self.runtime / "config/ztty/config").write_text("# inert fixture\n")
-        ztty = self.runtime / "bin/ztty"
+        ztty = self.work / "system-ztty"
         ztty.write_text(
             "#!/usr/bin/env python3\n"
             "import json, sys\n"
@@ -41,6 +41,7 @@ class TerminalExec(unittest.TestCase):
         }
         self.env.update(
             HOME=str(self.home),
+            OMZTTY_ZTTY=str(ztty),
             PATH=str(fake_bin) + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
             XDG_CONFIG_HOME=str(self.home / ".config"),
             XDG_CACHE_HOME=str(self.home / ".cache"),
@@ -70,6 +71,24 @@ class TerminalExec(unittest.TestCase):
                                 text=True, capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout), [str(self.native), args, "/original shell setting"])
         self.assertFalse((self.home / ".local/state/oh-my-ztty").exists())
+
+    def test_shell_adds_launcher_directory_only_when_missing(self):
+        launcher = self.runtime / "bin/omztty"
+        launcher_dir = str(launcher.parent)
+        inherited_path = self.env["PATH"]
+        self.native.write_text(
+            "#!/bin/sh\n"
+            "if [ \"$1\" = --native-shell-version ]; then printf '1\\n'; "
+            "else printf '%s\\n' \"$PATH\"; fi\n"
+        )
+        present = os.pathsep.join([inherited_path, launcher_dir])
+        for path, expected in ((inherited_path, os.pathsep.join([launcher_dir, inherited_path])),
+                               (present, present)):
+            with self.subTest(path=path):
+                self.env["PATH"] = path
+                result = subprocess.run([str(launcher), "shell", "-c", "true"], env=self.env,
+                                        text=True, capture_output=True, check=True)
+                self.assertEqual(result.stdout.splitlines(), [expected])
 
     def test_legacy_zrun_is_skipped_even_when_it_precedes_native_zrun_in_path(self):
         self.native.write_text("#!/bin/sh\nprintf 'usage: enter the configured shell\\n'\n")

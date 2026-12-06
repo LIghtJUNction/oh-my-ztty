@@ -72,18 +72,18 @@ The source lock is replaced after all selected checkouts succeed. If an update f
 
 A failed recovery is reported alongside the original failure. For example, a source edit made while sync is running can prevent Git from restoring an old checkout. Inspect the reported paths before retrying.
 
-## Build the source-locked bundle
+## Build the rolling bundle
 
 ```sh
-python3 scripts/build_bundle.py
+make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-The build requires all seven checkouts to be clean and match schema 2's recorded commits. It compiles ztty, ssmcp, zdot, zfetch and zmem with Cargo's `--locked --release` options. The ztty build enables Wayland, and ssmcp's JavaScript helper is copied from its matching source checkout. `BUILD.json` records the component commits, branch names and source-lock synchronization time.
+The rolling build fetches the current upstream component branches into a disposable directory, compiles ssmcp, zdot, zfetch and zmem and records its inputs in `BUILD.json`. ztty comes from the system package manager.
 
 Cargo discovers executable paths through its build output and respects the user's configured target directory, including shared output caches. Native builds use normal release outputs. A different `--arch` selects a cross target and requires its Rust standard library, linker and system development libraries. The resulting executable architecture is checked before packaging.
 
-See [the release workflow](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/.github/workflows/release.yml) for the native development libraries. Builds consume the source lock without refreshing component branches; use `workspace.py sync` to select newer sources. Source and lock consistency are checked again before the archive is written.
+The [tagged release workflow](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/.github/workflows/release.yml) uses `scripts/build_bundle.py` with the tagged checkout's source snapshot. Rolling and tagged builds both verify source consistency before writing the archive.
 
 ## Bump and release
 
