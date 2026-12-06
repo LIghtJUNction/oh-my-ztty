@@ -175,7 +175,10 @@ preset_zsh() {
 }
 case "$cmd" in
     shell|terminal)
-        export PATH="${self%/*}:$PATH"
+        case ":${PATH-}:" in
+            *":${self%/*}:"*) ;;
+            *) export PATH="${self%/*}${PATH:+:$PATH}" ;;
+        esac
         selected=${OMZTTY_SHELL:-zrun}
         if [ "${1:-}" = --zsh ]; then selected=zsh; shift; fi
         if [ "$cmd" = terminal ]; then
