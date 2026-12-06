@@ -1,6 +1,6 @@
 # Development
 
-Use this workspace to change a component, validate its integration and prepare a suite release. Development follows each component's latest default branch. The suite records the observed revisions and builds that exact source combination.
+Use this workspace to change a component, validate its integration and prepare a suite release. Development follows each component's latest default branch. The suite records the observed revisions for integration checks and packages its own launcher and configuration.
 
 ## Clone the workspace
 
@@ -10,7 +10,7 @@ cd oh-my-ztty
 python3 scripts/workspace.py status
 ```
 
-Development uses Git, Python 3, make, zsh and the Rust toolchain required by the component you change. Installation from a release does not need Rust or Python.
+Suite development uses Git, Python 3 and zsh. Component development uses each component's own tools. Install ztty and SSMCP separately to exercise their integration.
 
 Use a machine-readable view when integrating with another tool:
 
@@ -26,7 +26,7 @@ Status reads local repository state and makes no network request.
 python3 scripts/workspace.py check
 ```
 
-This runs the zshard, zdot, zrc, zfetch and zmem checks, then the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their own repositories; the bundle build compiles their programs and subsequent smoke tests exercise the integration.
+This runs the zshard, zdot, zrc, zfetch and zmem checks, then the suite's installer and integration tests. Use `--component suite` for the suite checks alone. Full ztty and ssmcp test suites remain in their own repositories. Bundle smoke tests exercise the launcher and independently installed tools.
 
 Run the relevant checks locally after a change. Manual validation workflows are available. Routine code pushes and pull requests do not start a duplicate daily test matrix.
 
@@ -45,7 +45,7 @@ Commit component changes and merge them into the repository's default branch bef
 
 ## Synchronize default branches
 
-Synchronize the current default-branch heads of all seven components:
+Synchronize the current default-branch heads of all five source submodules:
 
 ```sh
 python3 scripts/workspace.py sync
@@ -60,7 +60,7 @@ The first migration from the old release-asset lock requires a full `sync`. Once
 python3 scripts/workspace.py sync zshard
 ```
 
-Every synchronization observes the current remote head again. The saved commit identifies the input selected for a build. Component publication and suite publication remain separate, explicit steps.
+Every synchronization observes the current remote head again. The saved commit identifies the source selected for integration checks. Component publication and suite publication remain separate, explicit steps.
 
 ### Local state and recovery
 
@@ -79,11 +79,11 @@ make bundle
 python3 scripts/smoke_bundle.py "dist/oh-my-ztty-$(cat VERSION)-linux-$(uname -m).tar.gz"
 ```
 
-The rolling build fetches the current upstream component branches into a disposable directory, compiles ssmcp, zdot, zfetch and zmem and records its inputs in `BUILD.json`. ztty comes from the system package manager.
+The rolling build packages this checkout's launcher, presets and completions. It records the suite commit in `BUILD.json` and `ROLLING`, and writes a manifest and archive checksum. Components are installed independently; the bundle does not fetch or compile them.
 
-Cargo discovers executable paths through its build output and respects the user's configured target directory, including shared output caches. Native builds use normal release outputs. A different `--arch` selects a cross target and requires its Rust standard library, linker and system development libraries. The resulting executable architecture is checked before packaging.
+`--arch` selects the package platform label. The suite contains scripts and configuration; it does not cross-compile component executables. `--stage PREFIX --arch any` prepares the same files for a system package.
 
-The [tagged release workflow](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/.github/workflows/release.yml) uses `scripts/build_bundle.py` with the tagged checkout's source snapshot. Rolling and tagged builds both verify source consistency before writing the archive.
+The [tagged release workflow](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/.github/workflows/release.yml) uses `scripts/build_bundle.py` with the tagged checkout's launcher and configuration.
 
 ## Bump and release
 
@@ -105,9 +105,9 @@ Synchronize component sources, validate the assembled bundle, then bump oh-my-zt
 
 ## Release evidence
 
-A release record should identify the source lock, seven gitlinks, archive checksums, local check results and a full installation lifecycle. Store text measurements and artifact links in Git; keep generated screenshots and release archives in the artifact destination.
+A release record should identify the source lock, five gitlinks, archive checksums, local check results and a full installation lifecycle. Store text measurements and artifact links in Git; keep generated screenshots and release archives in the artifact destination.
 
-Use `--no-memory-manager` when testing in an isolated home so bundle tests leave the host services alone. Validate system adoption separately through zmem. Install twice in that home, exercise the actual shell and bundled programs, then uninstall. Include pre-existing files so preservation checks test real data. Keep startup, first completion, live memory and active AI sessions as distinct measurement scopes.
+Use `--no-memory-manager` when testing in an isolated home so bundle tests leave the host services alone. Validate system adoption separately through zmem. Install twice in that home, exercise the actual shell and independently installed programs, then uninstall. Include pre-existing files so preservation checks test real data. Keep startup, first completion, live memory and active AI sessions as distinct measurement scopes.
 
 The [0.1.1 report](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/docs/reports/release-0.1.1.md) shows the evidence format. The [formal workflow](https://github.com/LIghtJUNction/oh-my-ztty/actions/runs/44609624654) and [public download audit](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/docs/reports/public-release-0.1.1.json) verify the published result.
 

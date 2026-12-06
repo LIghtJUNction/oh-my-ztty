@@ -45,7 +45,8 @@ def main():
         assert (current / "SYSTEM_TOOLS").is_file()
         assert not (current / "components").exists()
         assert "OMZTTY_SHELL_OK" in run(cli, "shell", "--zsh", "-ic", "print -r -- OMZTTY_SHELL_OK")
-        for name, subcommand in (("ssmcp", "ssmcp"), ("zfetch", "info"), ("zmem", "zmem"), ("zdot", "zdot")):
+        for name, subcommand in (("ztty", "ztty"), ("ssmcp", "ssmcp"), ("zfetch", "info"),
+                                 ("zmem", "zmem"), ("zdot", "zdot")):
             assert not (current / "bin" / name).exists()
             external = external_bin / name
             external.write_text(f'#!/bin/sh\nprintf "%s\\n" "external-{name}:$*"\n')
@@ -56,6 +57,7 @@ def main():
         assert not current.parent.exists()
         assert not cli.is_symlink()
         assert (external_bin / "ssmcp").is_file()
+        assert (external_bin / "ztty").is_file()
         assert foreign.is_symlink()
         print("Verified isolated install, repeat, shell, external tools, and uninstall.")
 

@@ -1,8 +1,10 @@
 # Installation
 
-The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install ztty through the system package manager for graphical sessions, and install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell. Use `omztty shell --zsh` to use system zsh.
+The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell, or use `omztty shell --zsh` for the zsh preset.
 
-Install `ssmcp` (or `ssmcp-bin`) for MCP connections and `zfetch-project-z` (or `zfetch-project-z-bin`) for system information on Arch. The launcher resolves those commands, zdot and zmem through PATH. For richer zsh integration, install Project Z [zshard](https://github.com/LIghtJUNction/zshard) separately and set `ZSHARD_HOME` if its files are outside `/usr/share/zshard`. The zsh preset otherwise uses native zsh completion. For `config init --ink` and `config refresh`, install [Project Z zrc](https://github.com/LIghtJUNction/zrc) profiles and set `OMZTTY_INK_PROFILE` to the directory containing `profile.zdot` if the profile is outside `/usr/share/project-z/zrc/profiles/ink`. Profile deployment needs standalone [zdot](https://github.com/LIghtJUNction/zdot).
+For graphical sessions, download and install [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) separately. For MCP connections, download and install [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) separately. Make both commands available on PATH. These integrations are optional.
+
+Install `zfetch-project-z` (or `zfetch-project-z-bin`) for system information on Arch. The launcher resolves zfetch, zdot and zmem through PATH. For richer zsh integration, install Project Z [zshard](https://github.com/LIghtJUNction/zshard) separately and set `ZSHARD_HOME` if its files are outside `/usr/share/zshard`. The zsh preset otherwise uses native zsh completion. For `config init --ink` and `config refresh`, install [Project Z zrc](https://github.com/LIghtJUNction/zrc) profiles and set `OMZTTY_INK_PROFILE` to the directory containing `profile.zdot` if the profile is outside `/usr/share/project-z/zrc/profiles/ink`. Profile deployment needs standalone [zdot](https://github.com/LIghtJUNction/zdot).
 
 ## Arch Linux (AUR)
 
@@ -21,7 +23,7 @@ cd oh-my-ztty/packaging/aur/oh-my-ztty-git
 makepkg -si
 ```
 
-The package installs the launcher as `/usr/bin/omztty` and uses the system `ztty` package. Pacman removes the old private `/usr/lib/oh-my-ztty/bin` on upgrade. Accept replacement if pacman finds an installed `oh-my-ztty-bin`. Run `omztty update` to rebuild, or use `yay -Syu --devel` for regular system updates. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
+The package installs the launcher as `/usr/bin/omztty`. At runtime, the launcher follows PATH order; an absolute `OMZTTY_ZTTY` overrides that selection. Pacman removes the old private `/usr/lib/oh-my-ztty/bin` on upgrade. Accept replacement if pacman finds an installed `oh-my-ztty-bin`. Run `omztty update` to rebuild, or use `yay -Syu --devel` for regular system updates. Adopt the home profile explicitly with the commands below. After upgrading an adopted profile, run `omztty config refresh` to bring forward unchanged defaults.
 
 Restore adopted configurations before removing the package:
 
@@ -68,7 +70,7 @@ Install a native Linux build of [zrun](https://github.com/LIghtJUNction/zrun) to
 
 Use `omztty shell --zsh` or `omztty terminal --zsh` for the existing zsh configuration and plugins. For a persistent explicit choice, supply `OMZTTY_SHELL=zsh` in the launch environment. `omztty terminal -e PROGRAM ARG…` passes the command and each argument straight to ztty, independent of either shell. None of these commands edits your login shell or startup files.
 
-The terminal launcher uses a suite-specific ztty broker socket, `@oh-my-ztty-<uid>-<suite-version>`. Set `OMZTTY_SOCKET` to select another socket explicitly. The terminal uses ztty's resident broker; starting `omztty shell` alone does not start a terminal or AI daemon.
+The terminal launcher uses a suite-specific ztty broker socket that includes the suite revision and the selected executable's device and inode. Repeated launches of the same executable share a broker; replacing the executable starts with a separate address so an incompatible older broker is not reused. Set `OMZTTY_SOCKET` to select another socket explicitly. The terminal uses ztty's resident broker; starting `omztty shell` alone does not start a terminal or AI daemon.
 
 Inside the preset shell, `zai context` produces a small context record for AI tools. `zai connect` starts ssmcp in the current directory. Configure and authenticate ssmcp using its own instructions. Merely starting the shell creates no remote connection.
 
@@ -122,10 +124,10 @@ Configure an installed AI provider's executable and arguments as the `ZSHARD_AI_
 
 ## Offline installation
 
-Download the archive and its matching `.sha256` file from the same published release. The following example uses the x86_64 archive for [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.20) once that release is published.
+Download the archive and its matching `.sha256` file from the same published release. The following example uses the x86_64 archive for [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.22) once that release is published.
 
 ```sh
-sh install.sh --from ./oh-my-ztty-0.2.20-linux-x86_64.tar.gz
+sh install.sh --from ./oh-my-ztty-0.2.22-linux-x86_64.tar.gz
 ```
 
 Use the aarch64 archive on ARM64. An explicit `--sha256 HEX` can replace the sidecar file when the digest has already been obtained from the release record.
@@ -149,7 +151,7 @@ omztty update --desktop
 
 For installations created by v0.1.1 or older, the first successful installation with this installer infers the choice from the existing desktop-entry record: present means enabled, absent means disabled. Either explicit option overrides that choice. The installer saves the preference after installation succeeds; failed preparation leaves the previous choice intact.
 
-Install `ztty` with your system package manager. `omztty terminal` and `omztty ztty` use the system executable. An absolute `OMZTTY_ZTTY` path can select a different externally installed binary.
+`omztty terminal` and `omztty ztty` use the first executable named `ztty` on PATH, including a user installation in `~/.local/bin` when that directory is on PATH. An absolute `OMZTTY_ZTTY` path takes precedence.
 
 Suite updates verify and prepare the new runtime, then atomically switch `current`. The installer removes obsolete, unmodified runtimes once no live process or profile baseline needs them. A candidate that fails preparation is discarded.
 

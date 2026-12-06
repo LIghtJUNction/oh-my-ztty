@@ -1,6 +1,6 @@
 # Architecture
 
-The suite packages seven independently maintained tools and detects a separate native zrun installation for its default shell. This page explains which process does each job, where configuration lives and how a release records the versions it uses.
+The suite packages its launcher, presets and completions. It detects a separate native zrun installation for its default shell. This page explains which process does each job, where configuration lives and how a release records the versions it uses.
 
 ## Process boundaries
 
@@ -24,9 +24,7 @@ Shell startup does not download plugins, run zfetch, call a provider or connect 
 
 The zdot library and Linux executable use Rust `no_std`. Their Project Z zclap dependency is configured without its default standard-library feature. The executable uses direct system calls with no allocator, libc or dynamic ELF interpreter.
 
-zshard is written in zsh and adds no compiled helper. The pinned ztty core and executable also use Rust `no_std`; the graphical front end still depends on the [listed graphics libraries](installation.md#requirements).
-
-The bundled ssmcp retains its existing Rust standard-library and networking dependencies. These boundaries describe separate programs. They do not make the whole bundle free of all standard libraries or system libraries.
+zshard is written in zsh. The separately installed ztty is an assembly terminal for Linux x86-64 with native X11 and Wayland support. SSMCP is also installed separately and uses the Rust standard library and networking dependencies.
 
 zrc supplies Lua for Neovim 0.11+ and each application's native configuration files. Applications load those files directly; no separate configuration process runs. zfetch is a native Rust `no_std` utility without crate dependencies and runs only when requested.
 
@@ -34,9 +32,9 @@ Development scripts and build tools are outside the installed native dependency 
 
 ## Source and artifact pins
 
-The [component gitlinks](https://github.com/LIghtJUNction/oh-my-ztty/tree/main/components) record exact source commits for ztty, zshard, zrc, zdot, zfetch, ssmcp and zmem. The `.gitmodules` file records their repository locations.
+The [component gitlinks](https://github.com/LIghtJUNction/oh-my-ztty/tree/main/components) record exact source commits for zshard, zrc, zdot, zfetch and zmem. The `.gitmodules` file records their repository locations.
 
-[dependencies.lock.json](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/dependencies.lock.json) records the canonical repository, default branch, exact commit and observation time for every component. Source gitlinks and this source lock must agree before building the bundle.
+[dependencies.lock.json](https://github.com/LIghtJUNction/oh-my-ztty/blob/main/dependencies.lock.json) records the canonical repository, default branch, exact commit and observation time for every component. Source gitlinks and this source lock record the same revisions for integration checks.
 
 A release includes a build record and `MANIFEST.sha256`. The installer checks both the downloaded archive and its contents before activation. Versioned archives and their checksums are listed on the [release page](https://github.com/LIghtJUNction/oh-my-ztty/releases).
 
@@ -72,6 +70,6 @@ Terminal and MCP extensions remain the responsibility of their upstream Project 
 
 ## Versioned combinations
 
-The suite and its components have independent semantic versions. A suite release is a validated combination, identified by its commit and seven gitlinks.
+The suite and its components have independent semantic versions. A suite release is identified by its commit. Five source gitlinks record the revisions used for component integration.
 
 Publish a component change first, then advance the suite pin and validate the assembled result. Normal shell startup uses the installed versions. [Development and release workflow](development.md)

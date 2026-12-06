@@ -1,8 +1,10 @@
 # Installation
 
-The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install ztty through the system package manager for graphical sessions, and install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell. Use `omztty shell --zsh` to use system zsh.
+The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell, or use `omztty shell --zsh` for the zsh preset.
 
-Install `ssmcp` (or `ssmcp-bin`) for MCP connections and `zfetch-project-z` (or `zfetch-project-z-bin`) for system information on Arch. The launcher resolves those commands, zdot and zmem through PATH. For richer zsh integration, install Project Z [zshard](https://github.com/LIghtJUNction/zshard) separately and set `ZSHARD_HOME` if its files are outside `/usr/share/zshard`. The zsh preset otherwise uses native zsh completion. For `config init --ink` and `config refresh`, install [Project Z zrc](https://github.com/LIghtJUNction/zrc) profiles and set `OMZTTY_INK_PROFILE` to the directory containing `profile.zdot` if the profile is outside `/usr/share/project-z/zrc/profiles/ink`. Profile deployment needs standalone [zdot](https://github.com/LIghtJUNction/zdot).
+For graphical sessions, download and install [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) separately. For MCP connections, download and install [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) separately. Make both commands available on PATH. These integrations are optional.
+
+Install `zfetch-project-z` (or `zfetch-project-z-bin`) for system information on Arch. The launcher resolves zfetch, zdot and zmem through PATH. For richer zsh integration, install Project Z [zshard](https://github.com/LIghtJUNction/zshard) separately and set `ZSHARD_HOME` if its files are outside `/usr/share/zshard`. The zsh preset otherwise uses native zsh completion. For `config init --ink` and `config refresh`, install [Project Z zrc](https://github.com/LIghtJUNction/zrc) profiles and set `OMZTTY_INK_PROFILE` to the directory containing `profile.zdot` if the profile is outside `/usr/share/project-z/zrc/profiles/ink`. Profile deployment needs standalone [zdot](https://github.com/LIghtJUNction/zdot).
 
 ## Arch Linux (AUR)
 
@@ -152,10 +154,10 @@ Personal shell configuration belongs outside the release directory. See [configu
 
 ## Offline installation
 
-Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.20).
+Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.22).
 
 ```sh
-sh install.sh --from ./oh-my-ztty-0.2.20-linux-x86_64.tar.gz
+sh install.sh --from ./oh-my-ztty-0.2.22-linux-x86_64.tar.gz
 ```
 
 Use the aarch64 archive on ARM64. If you have already obtained the digest from the release record, the installer's `--sha256` option can supply it instead of a sidecar file.

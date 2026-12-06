@@ -2,9 +2,9 @@
 
 oh-my-ztty opens the native zrun shell in your current terminal or a ztty window. Run `omztty shell --zsh` for the Ink zsh prompt, Tab completion, history suggestions and command highlighting.
 
-Use the shell in your current terminal or open the included ztty window. An optional application profile adds matching Neovim and terminal-tool settings, which you can edit as ordinary configuration files.
+Use the shell in your current terminal or open a window after installing [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) separately. An optional application profile adds matching Neovim and terminal-tool settings, which you can edit as ordinary configuration files.
 
-The current suite release is **0.2.20** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
+The current suite release is **0.2.22** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ sh install.sh
 ~/.local/bin/omztty shell
 ```
 
-This opens the configured shell in your current terminal. Type `exit` to return to your previous session. Run `~/.local/bin/omztty terminal` to open a new ztty window.
+This opens the configured shell in your current terminal. Type `exit` to return to your previous session. After installing ztty, run `~/.local/bin/omztty terminal` to open a new window.
 
 The installer uses the system package on Arch Linux. On other distributions it builds from the current upstream branches and installs into your account. Use `--user --no-memory-manager` for a user-only build. Your login shell stays as it is; adopting application configuration is a separate step. The [installation guide](installation.md) covers dependencies, offline installation and the [Arch Linux package](installation.md#arch-linux-aur).
 

@@ -1,9 +1,3 @@
-[submodule "components/ztty"]
-	path = components/ztty
-	url = https://github.com/LIghtJUNction/ztty.git
-[submodule "components/ssmcp"]
-	path = components/ssmcp
-	url = https://github.com/LIghtJUNction/ssmcp.git
 [submodule "components/zshard"]
 	path = components/zshard
 	url = https://github.com/LIghtJUNction/zshard.git

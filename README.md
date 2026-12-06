@@ -10,7 +10,7 @@ On Linux, `omztty shell` and `omztty terminal` open the independent zrun shell. 
 
 ### Linux installer
 
-Install `ztty` through your system package manager for the graphical terminal. Download and inspect the suite installer before running it.
+For graphical terminals and MCP connections, download [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) and [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) separately as needed. Download and inspect the suite installer before running it.
 
 ```sh
 curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh

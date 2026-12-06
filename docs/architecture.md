@@ -22,7 +22,7 @@ The shell startup path does not download plugins, run zfetch, call an AI provide
 
 The new zdot library and executable use Rust `no_std`, with Project Z's `zclap` parser configured without its default `std` feature. Its Linux backend uses direct system calls. Development scripts and tests run outside that production dependency graph.
 
-zshard is written in zsh. The ztty core and executable also use Rust `no_std`; its graphical front end uses system X11 and Wayland libraries. ssmcp uses the Rust standard library and networking dependencies. These are separate processes; ssmcp's runtime starts on demand.
+zshard is written in zsh. ztty is written in assembly and built with ASMR for Linux x86-64. It implements the X11 and Wayland protocols directly, with no linked runtime libraries; the operating system supplies fonts and the display server. ssmcp uses the Rust standard library and networking dependencies. These are separate processes; ssmcp's runtime starts on demand.
 
 zrc supplies Lua for Neovim 0.11+ and each application's native configuration format. Its configuration is read inside those applications, with no separate configuration daemon. zfetch is a native Rust `no_std` utility with no crate dependencies; its system overview is an explicit command, not a shell-startup banner.
 

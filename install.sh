@@ -1,7 +1,7 @@
 #!/bin/sh
 # Per-user installer for the suite scripts and configuration.
 set -eu
-VERSION=0.2.21
+VERSION=0.2.22
 die() { printf 'oh-my-ztty: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
@@ -11,6 +11,7 @@ Usage: sh install.sh [--system | --user] [--version X.Y.Z | --from ARCHIVE] [--s
 Installs the rolling package on Arch Linux. Use --user for a per-user build.
 User installs follow upstream and link omztty into ~/.local/bin.
 Install component tools through their system packages or standalone installers.
+Download ztty and SSMCP from their own releases for graphical sessions and MCP connections.
 --from requires a .sha256 sidecar or an explicit --sha256.
 Desktop entry preference is remembered; --desktop enables it, --no-desktop disables it.
 --memory-manager enables the independently installed zmem.service.

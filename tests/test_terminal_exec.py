@@ -64,6 +64,84 @@ class TerminalExec(unittest.TestCase):
         )
         path.chmod(0o755)
 
+    def test_ztty_uses_path_order_without_an_explicit_override(self):
+        selected = self.home / ".local/bin/ztty"
+        shutil.copy2(self.env.pop("OMZTTY_ZTTY"), selected)
+        later = self.work / "later tools"
+        later.mkdir()
+        (later / "ztty").write_text("#!/bin/sh\nexit 42\n")
+        (later / "ztty").chmod(0o755)
+        self.env["PATH"] = os.pathsep.join([str(selected.parent), str(later), self.env["PATH"]])
+        self.assertEqual(self.forwarded("--version"), self.prefix + ["--version"])
+
+    def test_relative_path_entry_resolves_to_an_absolute_ztty_path(self):
+        selected = self.work / "relative tools/ztty"
+        selected.parent.mkdir()
+        selected.write_text("#!/usr/bin/env python3\nimport sys\nprint(sys.argv[0])\n")
+        selected.chmod(0o755)
+        self.env.pop("OMZTTY_ZTTY")
+        self.env["PATH"] = "relative tools" + os.pathsep + self.env["PATH"]
+        result = subprocess.run([str(self.runtime / "bin/omztty"), "ztty", "--version"],
+                                cwd=self.work, env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, str(selected) + "\n")
+
+    def test_explicit_ztty_selection_precedes_path(self):
+        competing = self.home / ".local/bin/ztty"
+        competing.write_text("#!/bin/sh\nexit 42\n")
+        competing.chmod(0o755)
+        self.env["PATH"] = str(competing.parent) + os.pathsep + self.env["PATH"]
+        self.assertEqual(self.forwarded("--version"), self.prefix + ["--version"])
+
+    def test_missing_path_ztty_reports_127_without_a_system_fallback(self):
+        minimal = self.work / "minimal terminal path"
+        minimal.mkdir()
+        (minimal / "readlink").symlink_to(shutil.which("readlink"))
+        self.env.pop("OMZTTY_ZTTY")
+        self.env["PATH"] = str(minimal)
+        result = subprocess.run([str(self.runtime / "bin/omztty"), "ztty", "--version"],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 127, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("available on PATH", result.stderr)
+
+    def test_path_ztty_preserves_output_and_exit_status(self):
+        selected = self.home / ".local/bin/ztty"
+        selected.write_text("#!/bin/sh\nprintf 'terminal output\\n'\n"
+                            "printf 'terminal error\\n' >&2\nexit 23\n")
+        selected.chmod(0o755)
+        self.env.pop("OMZTTY_ZTTY")
+        self.env["PATH"] = str(selected.parent) + os.pathsep + self.env["PATH"]
+        result = subprocess.run([str(self.runtime / "bin/omztty"), "ztty", "--version"],
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 23)
+        self.assertEqual(result.stdout, "terminal output\n")
+        self.assertEqual(result.stderr, "terminal error\n")
+
+    def test_default_socket_tracks_terminal_identity_for_every_installation(self):
+        selected = Path(self.env["OMZTTY_ZTTY"])
+        selected.write_text("#!/usr/bin/env python3\nimport os\nprint(os.environ['ZTTY_SOCKET'])\n")
+        launcher = self.runtime / "bin/omztty"
+
+        def socket():
+            result = subprocess.run([str(launcher), "ztty", "--version"], env=self.env,
+                                    text=True, capture_output=True, check=True)
+            return result.stdout.strip()
+
+        for rolling in (False, True):
+            with self.subTest(rolling=rolling):
+                if rolling:
+                    (self.runtime / "ROLLING").write_text("a" * 40 + "\n")
+                first = socket()
+                self.assertEqual(socket(), first)
+                replacement = selected.with_name("replacement-ztty")
+                shutil.copy2(selected, replacement)
+                os.replace(replacement, selected)
+                self.assertNotEqual(socket(), first)
+                self.assertTrue(first.startswith(f"@oh-my-ztty-{os.getuid()}-"))
+        self.env["OMZTTY_SOCKET"] = "@explicit-terminal-socket"
+        self.assertEqual(socket(), "@explicit-terminal-socket")
+
     def test_shell_uses_native_executable_preserves_argv_and_user_environment(self):
         self.env["ZDOTDIR"] = "/original shell setting"
         args = ["-c", "literal; input", "two words", ""]
@@ -124,7 +202,7 @@ class TerminalExec(unittest.TestCase):
         self.native.unlink()
         only = self.work / "minimal path"
         only.mkdir()
-        for name in ("readlink", "id", "python3"):
+        for name in ("readlink", "stat", "id", "python3"):
             (only / name).symlink_to(shutil.which(name))
         self.env["PATH"] = str(only)
         for mode in ("shell", "terminal"):
@@ -155,6 +233,9 @@ class TerminalExec(unittest.TestCase):
         cases = [
             [],
             ["--observe"],
+            ["--headless"],
+            ["--terminal"],
+            ["--display", "wayland-test", "--title", "terminal title"],
             ["--backend", "x11"],
             ["--backend", "wayland", "--text-plugin", "one=/absolute/plugin one.so",
              "--text-plugin", "two=/absolute/plugin-two.so"],
@@ -172,7 +253,7 @@ class TerminalExec(unittest.TestCase):
             "'quotes' and ; semicolon", f"$(touch '{self.sentinel}')",
             "-e", "--name", "--",
         ]
-        for boundary in ("-e", "--"):
+        for boundary in ("-e", "--execute", "--"):
             args = ["--backend", "wayland", "--text-plugin", "one=/absolute/plugin one.so",
                     "--name", "command session", boundary, *payload]
             with self.subTest(boundary=boundary):
@@ -180,7 +261,7 @@ class TerminalExec(unittest.TestCase):
                 self.assertFalse(self.sentinel.exists())
 
     def test_marker_shaped_option_values_are_not_commands(self):
-        options = ("--name", "--cwd", "--font", "--config",
+        options = ("--name", "--cwd", "--font", "--config", "--display", "--title",
                    "--tab", "--split-right", "--split-down", "--backend", "--text-plugin")
         for option in options:
             for value in ("-e", "--"):
@@ -189,17 +270,18 @@ class TerminalExec(unittest.TestCase):
                     self.assertEqual(self.forwarded(*args), self.prefix + args + self.default)
 
     def test_real_command_boundary_after_a_marker_shaped_value(self):
-        for boundary in ("-e", "--"):
+        for boundary in ("-e", "--execute", "--"):
             args = ["--name", "-e", "--font", "--", boundary, "program", "-e", ""]
             with self.subTest(boundary=boundary):
                 self.assertEqual(self.forwarded(*args), self.prefix + args)
 
     def test_incomplete_or_unknown_native_arguments_are_not_filled_in(self):
         cases = [
-            ["-e"], ["--"], ["--unknown", "value"], ["unmarked-command", "argument"],
+            ["-e"], ["--execute"], ["--"], ["--unknown", "value"], ["unmarked-command", "argument"],
             *[[option] for option in (
                 "--config", "--name", "--cwd", "--font", "--geometry",
-                "--scrollback", "--tab", "--split-right", "--split-down", "--backend", "--text-plugin",
+                "--scrollback", "--tab", "--split-right", "--split-down", "--backend",
+                "--display", "--title", "--text-plugin",
             )],
         ]
         for args in cases:

@@ -10,7 +10,7 @@
 
 ### Linux 安装器
 
-图形终端 `ztty` 由系统包管理器安装和更新。先下载并查看套件安装脚本，再执行。
+图形终端和 MCP 连接按需启用。[ztty](https://github.com/LIghtJUNction/ztty/releases/latest) 和 [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) 都需要用户单独下载并安装。先下载并查看套件安装脚本，再执行。
 
 ```sh
 curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
@@ -31,7 +31,7 @@ omztty doctor
 
 从 `oh-my-ztty-bin` 迁移时，同意替换旧包即可。之后用 `omztty update` 更新套件，或用 `yay -Syu --devel` 把滚动包纳入系统更新。配置仍按以下命令显式采用。卸载软件包前，先运行 `omztty config remove` 恢复原配置，再通过包管理器移除软件包。未使用 AUR 助手时，可按[安装说明](docs/installation.md#arch-linux-aur)使用 `makepkg` 安装。
 
-## 七个独立项目
+## 支持的工具
 
 | 项目 | 作用 |
 | --- | --- |
@@ -151,6 +151,6 @@ python3 scripts/workspace.py check
 python3 scripts/build_bundle.py
 ```
 
-`sync` 默认获取七个组件的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。这些记录用于联调。打包只需套件本身的源码。
+`sync` 默认获取五个源码子模块的最新默认分支，并在 schema 2 源码锁中记录提交与观测时间。旧锁首次升级需要完整同步；此后可用 `sync zshard` 单独更新一个组件。这些记录用于联调。打包只需套件本身的源码。
 
 开发、测试和显式发布步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。性能数字与测量范围见[性能记录](docs/performance.md)。项目采用 MIT 许可证。

@@ -14,7 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "workspace.py"
 
 
 class WorkspaceFixture:
-    def __init__(self, component="ztty"):
+    def __init__(self, component="zshard"):
         cache = SCRIPT.parent.parent / ".cache" / "workspace-tests"
         cache.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="sync fixture ", dir=cache)
@@ -159,7 +159,7 @@ class WorkspaceFixture:
                                       "path": self.path,
                                       "old_head": self.old_head,
                                       "branch": self.original_branch}}
-        for name in ("ssmcp", "zshard", "zdot", "zrc", "zfetch", "zmem"):
+        for name in ("zdot", "zrc", "zfetch", "zmem"):
             upstream = self.repo(name + " remote")
             (upstream / "value").write_text("old " + name + "\n")
             old_head = self.commit(upstream, "Old " + name)
@@ -192,7 +192,7 @@ class WorkspaceFixture:
 
 
 class WorkspaceSyncTests(unittest.TestCase):
-    def fixture(self, component="ztty"):
+    def fixture(self, component="zshard"):
         fixture = WorkspaceFixture(component)
         self.addCleanup(fixture.close)
         return fixture
@@ -214,7 +214,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         self.assertEqual(f.git(fresh / "deeper/leaf", "rev-parse", "HEAD"), f.leaf_new)
         self.assertEqual((f.path / "cache/keep").read_text(), "top-level build cache\n")
         self.assertEqual(temporary_name.read_text(), "unrelated file\n")
-        self.assertEqual(json.loads(f.lock_path.read_text())["components"]["ztty"]["commit"], f.new_head)
+        self.assertEqual(json.loads(f.lock_path.read_text())["components"]["zshard"]["commit"], f.new_head)
         self.assertEqual(f.git(f.path, "status", "--porcelain", "--ignore-submodules=none"), "")
 
 
@@ -338,7 +338,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         f.git(f.nested, "config", "remote.origin.url", configured_url)
         result = f.sync()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Sync ztty failed", result.stderr)
+        self.assertIn("Sync zshard failed", result.stderr)
         self.assertIn("Previous source commits and checkout branches restored", result.stderr)
         self.assertIn("Additional submodule directories retained for inspection", result.stderr)
         self.assertTrue((f.path / "deps/new/.git").exists())
@@ -377,7 +377,7 @@ class WorkspaceSyncTests(unittest.TestCase):
         f.git(f.upstream, "branch", "-m", "trunk")
         result = f.sync()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        record = json.loads(f.lock_path.read_text())["components"]["ztty"]
+        record = json.loads(f.lock_path.read_text())["components"]["zshard"]
         self.assertEqual(record["branch"], "trunk")
         self.assertEqual(record["commit"], f.new_head)
         self.assertIn("observed_at", record)
@@ -395,11 +395,11 @@ class WorkspaceSyncTests(unittest.TestCase):
         result = f.sync()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(f.git(f.path, "rev-parse", "HEAD"), newest)
-        self.assertEqual(json.loads(f.lock_path.read_text())["components"]["ztty"]["commit"], newest)
+        self.assertEqual(json.loads(f.lock_path.read_text())["components"]["zshard"]["commit"], newest)
 
     def test_partial_migration_does_not_invent_unobserved_component_sources(self):
         f = self.fixture()
-        legacy = {"schema": 1, "components": {"ztty": {"tag": "v1.0.0"}}}
+        legacy = {"schema": 1, "components": {"zshard": {"tag": "v1.0.0"}}}
         f.lock_path.write_text(json.dumps(legacy) + "\n")
         f.commit(f.root, "Legacy release lock")
         previous = f.lock_path.read_bytes()
@@ -434,9 +434,9 @@ class WorkspaceSyncTests(unittest.TestCase):
         f.new_release()
         marker = f.base / "first checkout"
         f.hook(f"printf '%s\\n' \"$2\" >> {shlex.quote(str(marker))}\n")
-        second = components["ssmcp"]
+        second = components["zdot"]
         remote = second["upstream"]
-        (remote / "value").write_text("new ssmcp\n")
+        (remote / "value").write_text("new zdot\n")
         f.git(remote, "config", "-f", ".gitmodules", "submodule.broken.path", "deps/broken")
         f.git(remote, "config", "-f", ".gitmodules", "submodule.broken.url",
               str(f.base / "missing second component remote"))
@@ -456,21 +456,21 @@ class WorkspaceSyncTests(unittest.TestCase):
             self.assertEqual(f.git(component["path"], "rev-parse", "HEAD"), component["old_head"])
             self.assertEqual(f.git(component["path"], "symbolic-ref", "--short", "HEAD"),
                              component["branch"])
-        self.assertEqual((second["path"] / "value").read_text(), "old ssmcp\n")
+        self.assertEqual((second["path"] / "value").read_text(), "old zdot\n")
         self.assertFalse((second["path"] / ".gitmodules").exists())
 
-    def test_full_sync_migrates_legacy_assets_to_all_seven_source_records(self):
+    def test_full_sync_migrates_legacy_assets_to_remaining_source_records(self):
         f = self.fixture()
         components = f.add_suite_components()
         legacy = {"schema": 1, "components": {
             name: {"tag": "v1.0.0", "assets": {"x86_64": {"url": "legacy asset"}}}
-            for name in ("ztty", "ssmcp")}}
+            for name in ("ztty", "ssmcp", "zshard", "zdot")}}
         f.lock_path.write_text(json.dumps(legacy) + "\n")
         f.commit(f.root, "Use legacy release asset lock")
         f.new_release()
-        expected = {"ztty": f.new_head}
+        expected = {"zshard": f.new_head}
         for name, component in components.items():
-            if name != "ztty":
+            if name != "zshard":
                 (component["upstream"] / "value").write_text("latest " + name + "\n")
                 expected[name] = f.commit(component["upstream"], "Advance " + name)
         result = f.sync_all()

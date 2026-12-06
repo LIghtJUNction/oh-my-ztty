@@ -7,11 +7,10 @@ pkgdesc='Rolling Project Z terminal workspace with shell presets and tool integr
 arch=('any')
 url='https://github.com/LIghtJUNction/oh-my-ztty'
 license=('MIT')
-depends=('coreutils' 'diffutils' 'findutils' 'grep' 'util-linux' 'zsh' 'ztty' 'git' 'openssh')
+depends=('coreutils' 'diffutils' 'findutils' 'grep' 'util-linux' 'zsh' 'git' 'openssh')
 makedepends=('python')
 optdepends=('python: dotfile generation and completion management'
             'zrun: native default shell'
-            'ssmcp: on-demand MCP connections'
             'zfetch: system information'
             'neovim: Ink editor profile'
             'ripgrep: editor file and text search'

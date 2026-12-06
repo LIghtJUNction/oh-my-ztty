@@ -1,6 +1,6 @@
 # Development and releases
 
-The suite develops against the latest default branch of seven independent repositories. Each synchronization records the observed source commits; a release builds that recorded combination.
+The suite tracks five independent component repositories for integration checks. Each synchronization records their current default-branch commits. Release packages use the suite source.
 
 ## Start
 
@@ -40,7 +40,7 @@ git commit -m "Synchronize suite component sources"
 git push
 ```
 
-With no component argument, `sync` fetches all seven repositories' current default-branch heads and updates their recursive submodules. `dependencies.lock.json` uses schema 2 and records each canonical GitHub URL, branch, commit and observation time. The lock is replaced after all selected source updates succeed.
+With no component argument, `sync` fetches all five repositories' current default-branch heads and updates their recursive submodules. `dependencies.lock.json` uses schema 2 and records each canonical GitHub URL, branch, commit and observation time. The lock is replaced after all selected source updates succeed.
 
 To update one component after the source lock has been created:
 

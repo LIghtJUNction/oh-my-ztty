@@ -35,9 +35,9 @@ It does not read file contents or emit the previous command. A fresh standalone 
 omztty ai connect
 ```
 
-This starts the bundled ssmcp in the current directory. Inside `omztty shell --zsh`, `zai connect` provides the same handoff and forwards supplied arguments to ssmcp.
+Download and install [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) separately and make it available on PATH. This command starts it in the current directory. Inside `omztty shell --zsh`, `zai connect` provides the same handoff and forwards supplied arguments to ssmcp.
 
-Use the [ssmcp 0.10.20 connection instructions](https://github.com/LIghtJUNction/ssmcp/tree/v0.10.20) when connecting an AI client. Model selection and account setup stay with that client.
+Use the [SSMCP connection instructions](https://github.com/LIghtJUNction/ssmcp) when connecting an AI client. Model selection and account setup stay with that client.
 
 ## Use a provider
 
@@ -72,6 +72,6 @@ The command is put into the editing buffer. Review, edit or cancel it; pressing 
 
 ## Runtime boundaries
 
-Opening a shell performs no provider request or MCP connection. The included ssmcp has its existing Rust standard-library and networking dependencies and runs when requested. A live AI session has a different memory footprint from the idle terminal measurements.
+Opening a shell performs no provider request or MCP connection. SSMCP runs when requested. A live AI session has a different memory footprint from the idle terminal measurements.
 
 The [AI contract](https://github.com/LIghtJUNction/zshard/blob/v0.2.0/docs/plugins.md#ai-contracts) defines argument handling and context fields. The `cat` example above checks the local request format; a real provider requires its own setup.

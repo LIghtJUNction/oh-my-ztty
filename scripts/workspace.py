@@ -14,7 +14,7 @@ from pathlib import Path
 from managed_build import background_command
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPONENTS = ("ztty", "ssmcp", "zshard", "zdot", "zrc", "zfetch", "zmem")
+COMPONENTS = ("zshard", "zdot", "zrc", "zfetch", "zmem")
 
 def run(*args, cwd=ROOT, capture=False):
     command = background_command(args) if args[:1] == ("cargo",) else args
@@ -290,7 +290,8 @@ def sync(component=None):
     lock = json.loads(original)
     if component and lock.get("schema") != 2:
         raise RuntimeError("Run workspace.py sync without a component to migrate all source records")
-    records = dict(lock.get("components", {})) if lock.get("schema") == 2 else {}
+    records = {name: record for name, record in lock.get("components", {}).items()
+               if name in COMPONENTS} if lock.get("schema") == 2 else {}
     # Check every selected checkout before fetching or changing any source tree.
     snapshots = {name: snapshot_sources(directory(name)) for name in names}
     updates = {name: latest_source(name, snapshots[name][0]["path"]) for name in names}
