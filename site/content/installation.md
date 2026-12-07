@@ -1,5 +1,7 @@
 # Installation
 
+## Requirements
+
 The suite installs the launcher, shell presets and completions. Its package build uses Git and Python 3.11 or newer. Install zsh 5.9 or newer. Install native [zrun](https://github.com/LIghtJUNction/zrun) for the default shell, or use `omztty shell --zsh` for the zsh preset.
 
 For graphical sessions, download and install [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) separately. For MCP connections, download and install [SSMCP](https://github.com/LIghtJUNction/ssmcp/releases/latest) separately. Make both commands available on PATH. These integrations are optional.

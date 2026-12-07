@@ -8,7 +8,7 @@ The current suite release is **0.3.0** once its Linux x86_64 and ARM64 bundles a
 
 ## Quick start
 
-Install zsh 5.9 or newer and the [required system libraries](installation.md#requirements), then download and run the per-user installer:
+Review the [installation requirements](installation.md#requirements), then download and run the per-user installer:
 
 ```sh
 curl -fLO https://raw.githubusercontent.com/LIghtJUNction/oh-my-ztty/main/install.sh
