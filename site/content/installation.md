@@ -75,21 +75,20 @@ Install zmem independently for memory and Swap management. `omztty memory status
 
 See [memory policy and recovery](memory.md) for defaults, workload classes and AI output.
 
-## Start the environment
-
-Open a configured zsh session in your current terminal:
-
-```sh
-omztty shell
-```
-
-Type `exit` to return to your previous shell. To open the same setup in a new ztty window:
+## Local and remote terminals
 
 ```sh
 omztty terminal
+omztty ssh my-server work
+omztty ssh --terminal my-server work
+omztty ssh --list my-server
 ```
 
-Both commands use the suite's configuration for that session. Adopt the application profile below to link its settings into your home directory. Your account's login shell is unchanged.
+The terminal commands execute the installed ztty and preserve its arguments, configuration, shell and broker selection. The remote server needs ztty; OpenSSH uses your existing SSH aliases, identities and host verification. `Ctrl+]` detaches from a terminal attachment while the remote session remains available. Use `omztty ssh --help` for the options supported by your installed version.
+
+`omztty shell` starts the independent native zrun shell in the current terminal. Install zrun separately, or choose `omztty shell --zsh` for the optional zsh preset. To open that preset in a new window explicitly, run `omztty terminal -e omztty shell --zsh`. Terminal and SSH commands do not require zrun.
+
+Adopt the Ink profile using the configuration steps below. The launcher does not select a second terminal configuration or create a private broker address. Your login shell and startup files remain under your control.
 
 ## Set up your own shell settings
 
@@ -154,10 +153,10 @@ Personal shell configuration belongs outside the release directory. See [configu
 
 ## Offline installation
 
-Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.22).
+Download an archive and its matching `.sha256` file from the same published release. The x86_64 example below uses [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.3.0).
 
 ```sh
-sh install.sh --from ./oh-my-ztty-0.2.22-linux-x86_64.tar.gz
+sh install.sh --from ./oh-my-ztty-0.3.0-linux-x86_64.tar.gz
 ```
 
 Use the aarch64 archive on ARM64. If you have already obtained the digest from the release record, the installer's `--sha256` option can supply it instead of a sidecar file.

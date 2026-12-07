@@ -27,23 +27,20 @@ class Installation(unittest.TestCase):
         self.bindir = self.home / ".local/bin"
         self.base = self.data / "oh-my-ztty"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "ZSHARD_", "OMZTTY_", "ZDOTDIR"))}
+        self.env.pop("ZTTY_SOCKET", None)
         self.env.update(HOME=str(self.home), XDG_DATA_HOME=str(self.data),
                         XDG_CONFIG_HOME=str(self.home / ".config"),
                         XDG_CACHE_HOME=str(self.home / ".cache"),
                         XDG_STATE_HOME=str(self.home / ".local/state"))
         (self.home / ".zshrc").write_text("print UNWANTED_USER_RC\n")
         self.terminal = self.work / "system-ztty"
-        self.terminal.write_text('#!/bin/sh\nif [ "$1" = --test-socket ]; then echo "$ZTTY_SOCKET"; fi\n')
+        self.terminal.write_text('#!/bin/sh\nif [ "$1" = --test-socket ]; then printf "%s\\n" "${ZTTY_SOCKET-<unset>}"; fi\n')
         self.terminal.chmod(0o755)
         self.env["OMZTTY_ZTTY"] = str(self.terminal)
         self.archive = self.bundle("0.1.0")
 
     def tearDown(self):
         self.temp.cleanup()
-
-    def suite_socket(self, generation):
-        terminal = self.terminal.stat()
-        return f"@oh-my-ztty-{os.getuid()}-{generation}-{terminal.st_dev}-{terminal.st_ino}"
 
     def bundle(self, version, warm_exit=0, real_zshard=False, local=None, rolling=None):
         variant = local or rolling
@@ -203,14 +200,19 @@ class Installation(unittest.TestCase):
         self.assertTrue((self.home / "memory-sudo-args").exists())
         self.assertEqual((self.base / ".memory-manager-enabled").read_text(), "1\n")
 
-    def test_rolling_builds_can_replace_one_another_with_the_same_version(self):
+    def test_rolling_builds_replace_same_version_without_changing_terminal_socket(self):
         first, second = "a" * 40, "b" * 40
         self.install(self.bundle("0.1.0", rolling=first))
         old = (self.base / "current").resolve()
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
+        self.env["ZTTY_SOCKET"] = "@operator-choice"
         socket = self.cli("ztty", "--test-socket").stdout
+        self.assertEqual(socket, "@operator-choice\n")
         self.install(self.bundle("0.1.0", rolling=second))
         self.assertIn(second[:12], self.cli("version").stdout)
-        self.assertNotEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        del self.env["ZTTY_SOCKET"]
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
         self.assertFalse(old.exists())
 
     def serve_update(self, version, archive):
@@ -556,9 +558,13 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         self.assertFalse(old.exists())
         self.assertEqual(list((self.base / "releases").iterdir()), [(self.base / "current").resolve()])
 
-    def test_migrates_managed_terminal_link_without_installing_a_private_binary(self):
+    def test_migrates_managed_terminal_link_without_changing_socket_or_installing_private_binary(self):
         self.install()
         old = (self.base / "current").resolve()
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
+        self.env["ZTTY_SOCKET"] = "@operator-choice"
+        socket = self.cli("ztty", "--test-socket").stdout
+        self.assertEqual(socket, "@operator-choice\n")
         bundled = old / "bin/ztty"
         shutil.copy2(self.terminal, bundled)
         manifest = old / "MANIFEST.sha256"
@@ -571,8 +577,9 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         self.assertFalse(old.exists())
         self.assertFalse(legacy_link.is_symlink())
         self.assertFalse((self.base / "current/bin/ztty").exists())
-        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
-                         self.suite_socket("0.1.1"))
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        del self.env["ZTTY_SOCKET"]
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
 
     def test_external_native_shell_inherits_release_lock(self):
         self.install()
@@ -633,33 +640,35 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
             self.assertTrue((candidate / "bin/ssmcp").is_file())
         self.assertEqual(len(list((self.base / "releases").glob("0.3.*"))), 5)
 
-    def test_local_release_allows_same_version_official_update_and_separate_broker(self):
+    def test_local_release_allows_same_version_official_update_and_preserves_terminal_socket(self):
         first = self.bundle("0.1.0", local="one")
         self.install(first)
         old = (self.base / "current").resolve()
         self.assertIn(f"-local-{sha(first)[:12]}-linux-", old.name)
-        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
-                         self.suite_socket(f"0.1.0-local-{sha(first)[:12]}"))
-        self.env["OMZTTY_SOCKET"] = "@operator-choice"
-        self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(), "@operator-choice")
-        del self.env["OMZTTY_SOCKET"]
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
+        self.env["ZTTY_SOCKET"] = "@operator-choice"
+        socket = self.cli("ztty", "--test-socket").stdout
+        self.assertEqual(socket, "@operator-choice\n")
         second = self.bundle("0.1.0", local="two")
         self.install(second)
         local = (self.base / "current").resolve()
         self.assertEqual(local.name, f"0.1.0-local-{sha(second)[:12]}-linux-{os.uname().machine}")
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, socket)
         self.assertFalse(old.exists())
         with subprocess.Popen(["sleep", "120"], cwd=local) as session:
             try:
                 self.install(self.archive)
                 self.assertTrue(local.is_dir())
-                self.assertEqual(self.cli("ztty", "--test-socket").stdout.strip(),
-                                 self.suite_socket("0.1.0"))
+                self.assertEqual(self.cli("ztty", "--test-socket").stdout, socket)
             finally:
                 session.terminate()
         self.install(self.archive)
         current = (self.base / "current").resolve()
         self.assertEqual(current.name, "0.1.0-linux-" + os.uname().machine)
         self.assertEqual(list((self.base / "releases").iterdir()), [current])
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, socket)
+        del self.env["ZTTY_SOCKET"]
+        self.assertEqual(self.cli("ztty", "--test-socket").stdout, "<unset>\n")
 
     def test_local_pruning_preserves_ambiguous_profile_unowned_and_misnamed_releases(self):
         local_archive = self.bundle("0.1.0", local="build")
@@ -713,20 +722,30 @@ shutil.copy2(str(asset) + '.sha256', out / (asset.name + '.sha256'))
         self.assertFalse(self.base.exists())
         self.assertEqual(launcher.read_text(), "unrelated")
 
-    def test_terminal_uses_suite_socket_and_preserves_arguments(self):
+    def test_terminal_inherits_socket_and_preserves_arguments(self):
         self.install()
-        binary = self.terminal
-        binary.write_text('#!/bin/sh\nprintf "%s\\n" "$ZTTY_SOCKET" "$@"\n')
-        self.env["ZTTY_SOCKET"] = "@unrelated-running-terminal"
-        direct = self.cli("ztty", "--version").stdout.splitlines()
-        self.assertEqual(direct[0], self.suite_socket("0.1.0"))
-        self.env["OMZTTY_SOCKET"] = "@suite-test-explicit"
-        terminal = self.cli("terminal", "--zsh", "--geometry", "100x28").stdout.splitlines()
-        self.assertEqual(terminal[0], "@suite-test-explicit")
-        self.assertEqual(terminal[1], "--config")
-        self.assertEqual(terminal[3:6], ["--geometry", "100x28", "-e"])
-        self.assertEqual(terminal[-2:], ["shell", "--zsh"])
-        self.assertIn("home with spaces", terminal[-3])
+        self.terminal.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "print(json.dumps({'socket': os.environ.get('ZTTY_SOCKET'), 'args': sys.argv[1:]}))\n"
+        )
+        # The retired suite override must not replace the native environment.
+        self.env["OMZTTY_SOCKET"] = "@unused-suite-choice"
+        argument_sets = (
+            ("--version",),
+            ("--cwd", str(self.home), "--geometry", "100x28",
+             "-e", "omztty", "shell", "--zsh"),
+        )
+        for socket in (None, "", "@operator-choice"):
+            if socket is None:
+                self.env.pop("ZTTY_SOCKET", None)
+            else:
+                self.env["ZTTY_SOCKET"] = socket
+            for command in ("ztty", "terminal"):
+                for args in argument_sets:
+                    with self.subTest(socket=socket, command=command, args=args):
+                        result = json.loads(self.cli(command, *args).stdout)
+                        self.assertEqual(result, {"socket": socket, "args": list(args)})
 
     def test_archive_symlink_rejected(self):
         bad = self.work / "bad.tar.gz"

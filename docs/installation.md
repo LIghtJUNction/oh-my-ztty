@@ -57,22 +57,20 @@ Install zmem independently for memory and Swap management. `omztty memory status
 
 See [memory policy and recovery](../site/content/memory.md) for defaults, workload classes and AI output.
 
-## Try the environment
+## Local and remote terminals
 
 ```sh
-omztty shell
 omztty terminal
+omztty ssh my-server work
+omztty ssh --terminal my-server work
+omztty ssh --list my-server
 ```
 
-The first command starts a shell in the current terminal. The second opens ztty with that same environment. These commands try the preset in a separate shell session. Use the explicit home-adoption steps below to make it the default configuration; account login-shell records remain unchanged.
+The terminal commands execute the installed ztty and preserve its arguments, configuration, shell and broker selection. The remote server needs ztty; OpenSSH uses your existing SSH aliases, identities and host verification. `Ctrl+]` detaches from a terminal attachment while the remote session remains available. Use `omztty ssh --help` for the options supported by your installed version.
 
-Install a native Linux build of [zrun](https://github.com/LIghtJUNction/zrun) to use the default `omztty shell` and `omztty terminal`. The launcher checks `~/.local/bin/zrun`, the suite's `bin/zrun`, `~/.cargo/bin/zrun`, then executables on `PATH`. To select a specific installation set `OMZTTY_ZRUN` to its absolute executable path. The launcher checks native-shell support because older zrun releases forwarded input to an external shell. If it finds no compatible executable it reports the missing dependency before opening a window.
+`omztty shell` starts the independent native zrun shell in the current terminal. Install zrun separately, or choose `omztty shell --zsh` for the optional zsh preset. To open that preset in a new window explicitly, run `omztty terminal -e omztty shell --zsh`. Terminal and SSH commands do not require zrun.
 
-Use `omztty shell --zsh` or `omztty terminal --zsh` for the existing zsh configuration and plugins. For a persistent explicit choice, supply `OMZTTY_SHELL=zsh` in the launch environment. `omztty terminal -e PROGRAM ARG…` passes the command and each argument straight to ztty, independent of either shell. None of these commands edits your login shell or startup files.
-
-The terminal launcher uses a suite-specific ztty broker socket that includes the suite revision and the selected executable's device and inode. Repeated launches of the same executable share a broker; replacing the executable starts with a separate address so an incompatible older broker is not reused. Set `OMZTTY_SOCKET` to select another socket explicitly. The terminal uses ztty's resident broker; starting `omztty shell` alone does not start a terminal or AI daemon.
-
-Inside the preset shell, `zai context` produces a small context record for AI tools. `zai connect` starts ssmcp in the current directory. Configure and authenticate ssmcp using its own instructions. Merely starting the shell creates no remote connection.
+Adopt the Ink profile using the configuration steps below. The launcher does not select a second terminal configuration or create a private broker address. Your login shell and startup files remain under your control.
 
 ## Adopt the default workspace
 
@@ -124,10 +122,10 @@ Configure an installed AI provider's executable and arguments as the `ZSHARD_AI_
 
 ## Offline installation
 
-Download the archive and its matching `.sha256` file from the same published release. The following example uses the x86_64 archive for [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.2.22) once that release is published.
+Download the archive and its matching `.sha256` file from the same published release. The following example uses the x86_64 archive for [this release](https://github.com/LIghtJUNction/oh-my-ztty/releases/tag/v0.3.0) once that release is published.
 
 ```sh
-sh install.sh --from ./oh-my-ztty-0.2.22-linux-x86_64.tar.gz
+sh install.sh --from ./oh-my-ztty-0.3.0-linux-x86_64.tar.gz
 ```
 
 Use the aarch64 archive on ARM64. An explicit `--sha256 HEX` can replace the sidecar file when the digest has already been obtained from the release record.

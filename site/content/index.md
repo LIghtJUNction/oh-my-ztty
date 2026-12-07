@@ -1,10 +1,10 @@
 # A working terminal setup for Linux
 
-oh-my-ztty opens the native zrun shell in your current terminal or a ztty window. Run `omztty shell --zsh` for the Ink zsh prompt, Tab completion, history suggestions and command highlighting.
+oh-my-ztty provides a small launcher and optional presets for ztty. Run `omztty terminal` for a local window or `omztty ssh HOST SESSION` for a persistent remote terminal. Both commands use the installed ztty and your existing settings.
 
 Use the shell in your current terminal or open a window after installing [ztty](https://github.com/LIghtJUNction/ztty/releases/latest) separately. An optional application profile adds matching Neovim and terminal-tool settings, which you can edit as ordinary configuration files.
 
-The current suite release is **0.2.22** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
+The current suite release is **0.3.0** once its Linux x86_64 and ARM64 bundles are published. The quick start uses the latest published installer.
 
 ## Quick start
 

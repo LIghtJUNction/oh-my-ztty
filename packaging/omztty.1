@@ -19,9 +19,13 @@ in ~/.local/bin, or set OMZTTY_ZRUN to its absolute path. The
 \-\-zsh option selects the suite's zsh preset and its startup files.
 .TP
 .B terminal
-Open ztty running native zrun. Use \-\-zsh as the first option for the zsh preset.
-Set OMZTTY_SHELL=zsh to select that compatibility mode in the launch environment.
-An explicit \-e program or \-\- program is passed through with its original arguments.
+Run the installed ztty with its normal configuration and original arguments.
+To select the zsh preset explicitly, use terminal \-e omztty shell \-\-zsh.
+.TP
+.B ssh HOST [SESSION] [ARGS...]
+Run ztty ssh with the original arguments. OpenSSH uses the existing SSH
+configuration; ztty on the remote host owns the persistent terminal session.
+Use ssh \-\-help for the options in the installed ztty version.
 .TP
 .B setup [\-\-local | \-\-repo NAME | \-\-from OWNER/NAME] [\-\-yes] [\-\-install-rc]
 Guide local configuration and optional private GitHub profile synchronization.

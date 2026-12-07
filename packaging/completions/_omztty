@@ -98,7 +98,7 @@ _omztty() {
     local context state state_descr line
     typeset -A opt_args
     local -a commands=(
-        'shell:Open native zrun or the explicit zsh preset' 'terminal:Open ztty with native zrun'
+        'shell:Open native zrun or the explicit zsh preset' 'terminal:Open ztty with its normal settings' 'ssh:Open a persistent remote ztty session'
         'ai:Use explicit AI actions' 'config:Manage the unified profile'
         'setup:Set up shell settings and private GitHub sync' 'env:Manage environment variables'
         'path:Manage PATH priority' 'rc:Manage shell snippets and backups' 'sync:Synchronize personal configuration'
@@ -136,11 +136,15 @@ _omztty() {
             '(--local --from)--repo[Create a private repository]:repository name:' \
             '(--local --repo)--from[Restore a private repository]:owner/repository:' \
             '--yes[Confirm the explicitly selected setup mode]' '--install-rc[Install the zsh source block]' ;;
-        terminal|ztty)
+        terminal|ztty|ssh)
             # Keep personal ztty completions in the normal dispatch path.
             local omztty_terminal_preset=0
-            [[ $command == terminal ]] && omztty_terminal_preset=1
-            words[1]=ztty
+            if [[ $command == ssh ]]; then
+                words=(ztty "${words[@]}")
+                (( ++CURRENT ))
+            else
+                words[1]=ztty
+            fi
             service=ztty
             if (( $+_comps[ztty] )); then _normal
             else _omztty_terminal

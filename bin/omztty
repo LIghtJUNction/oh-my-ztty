@@ -16,6 +16,7 @@ oh-my-ztty — a lean terminal workspace
 Usage: omztty COMMAND [ARGS...]
   shell       Open native zrun; use --zsh for the zsh preset
   terminal    Open the system ztty with its normal configuration
+  ssh         Open a persistent remote ztty session through OpenSSH
   ai          Connect this directory through system ssmcp
   config      Manage the unified zrc profile through zdot
   setup       Set up shell settings and optional private GitHub sync
@@ -148,6 +149,9 @@ case "$cmd" in
     terminal|ztty)
         terminal_binary=$(find_system_ztty) || exit $?
         exec "$terminal_binary" "$@" ;;
+    ssh)
+        terminal_binary=$(find_system_ztty) || exit $?
+        exec "$terminal_binary" ssh "$@" ;;
     shell)
         selected=${OMZTTY_SHELL:-zrun}
         if [ "${1:-}" = --zsh ]; then selected=zsh; shift; fi

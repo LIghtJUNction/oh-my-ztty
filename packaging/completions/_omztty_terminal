@@ -33,17 +33,33 @@ local -a control_command_spec=()
 if [[ ${omztty_terminal_preset:-0} != 1 ]]; then
     action=$words[2]
     control_command_spec=(
-        '1:command:(attach detach close rename list action move control commands command-output shell-integration plugin save-layout restore-layout reload mcp)'
+        '1:command:(attach close list mux ssh reload mcp shell plugin)'
     )
 fi
 case $action in
-    attach|detach|close|rename|list|action|move|control|commands|command-output|shell-integration|plugin|save-layout|restore-layout|reload|mcp)
+    attach|detach|close|rename|list|action|move|control|commands|command-output|shell-integration|plugin|save-layout|restore-layout|reload|mcp|ssh|mux|shell)
         if (( CURRENT > 2 )); then
             shift words
             (( --CURRENT ))
             case $action in
-                attach) _arguments '--observe[Attach without input control]' \
-                    '--backend[Select the Linux host]:backend:(x11 wayland)' '1:session name or address:' ;;
+                ssh) _arguments -S '--terminal[Use the current terminal]' '(--takeover)--observe[Attach without input control]' '(--observe)--takeover[Take input control]' '(--no-reconnect)--reconnect[Recover a disconnected session]' '(--reconnect)--no-reconnect[Leave after a disconnected transport]' '--list[List remote sessions]' '--close[Close a remote session]' '(-p --port)'{-p,--port}'[SSH port]:port:' '(-i --identity)'{-i,--identity}'[Identity file]:file:_files' '(-F --ssh-config)'{-F,--ssh-config}'[SSH configuration]:file:_files' '--remote-bin[Remote ztty executable]:path:' '--tab[Open a tab in a workspace]:workspace:' '--split-right[Split a workspace to the right]:workspace:' '--split-down[Split a workspace below]:workspace:' '(-h --help)'{-h,--help}'[Show help]' '1:SSH host:_ssh_hosts' '2:remote session:_nothing' '*:command argument:_nothing' ;;
+                mux)
+                    if (( CURRENT <= 2 )); then
+                        _arguments '1:operation:(attach resolve list close)'
+                    else
+                        local mux_action=$words[2]
+                        shift words
+                        (( --CURRENT ))
+                        case $mux_action in
+                            attach) _arguments -S '--terminal[Use the current terminal]' '(--takeover)--observe[Attach without input control]' '(--observe)--takeover[Take input control]' '--expected[Require an existing session identity]:identity JSON:' '1:session:_nothing' '*:command argument:_nothing' ;;
+                            resolve) _arguments -S '--observe[Require an existing session]' '--geometry[Initial character dimensions]:columns x rows:' '--expected[Require an existing session identity]:identity JSON:' '1:session:_nothing' '*:command argument:_nothing' ;;
+                            close) _arguments '1:session:_nothing' ;;
+                            list) _arguments '(-h --help)'{-h,--help}'[Show help]' ;;
+                        esac
+                    fi ;;
+                shell) _arguments '1:shell:(bash zsh fish nu)' ;;
+                attach) _arguments '--terminal[Use the current terminal]' '(--takeover)--observe[Attach without input control]' '(--observe)--takeover[Take input control]' '--expected[Require an existing session identity]:identity JSON:' \
+                    '--backend[Select the Linux host]:backend:(auto x11 wayland terminal)' '1:session name or address:' ;;
                 detach|close|commands|save-layout) _arguments '1:session name:' ;;
                 rename) _arguments '1:session name:' '2:new name:' ;;
                 list) _arguments '*:session filter:' ;;
@@ -75,7 +91,7 @@ case $action in
         fi ;;
 esac
 _arguments -C \
-    '--backend[Select the Linux host]:backend:(x11 wayland)' \
+    '--backend[Select the Linux host]:backend:(auto x11 wayland terminal)' \
     '--name[Name the session]:session name:' \
     '(--tab --split-right --split-down)--observe[Open a read-only view]' \
     '(--observe --split-right --split-down)--tab[Open a tab in a session]:session name:' \
@@ -84,7 +100,7 @@ _arguments -C \
     '--cwd[Start in a directory]:directory:_omztty_directories' \
     '--config[Read an appearance file]:file:_files' \
     '*--text-plugin[Register a trusted text extension]:NAME=absolute library:->text-plugin' \
-    '--font[Fontconfig pattern]:font pattern:' \
+    '--font[Native font family or path and size]:font:' \
     '--geometry[Initial character dimensions]:columns x rows:' \
     '--scrollback[Retained line count]:lines:' \
     '(-h --help)'{-h,--help}'[Show help]' \

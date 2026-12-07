@@ -1,10 +1,10 @@
 # oh-my-ztty
 
-A lean Linux terminal setup built on Project Z: **ztty + zrun + zshard + zrc + zdot + zfetch + ssmcp + zmem**.
+A small launcher and optional presets for ztty. Open a local window, connect to a persistent remote terminal, and keep your configuration in ordinary text files.
 
 [Website](https://lightjunction.github.io/oh-my-ztty/) · [中文](README.zh-CN.md) · [Install guide](docs/installation.md) · [Performance](docs/performance.md) · [0.2.1 workstation report](docs/reports/workspace-0.2.1.md)
 
-On Linux, `omztty shell` opens the independent zrun shell. `omztty terminal` uses the same settings as invoking `ztty` directly. Install a native build of [zrun](https://github.com/LIghtJUNction/zrun) alongside the suite. Use `omztty shell --zsh` for the Ink zsh preset, plugins and completions. `omztty ai ask` selects that preset directly.
+`omztty terminal` runs your installed ztty with its normal configuration. `omztty ssh HOST SESSION` forwards directly to `ztty ssh`; OpenSSH supplies authentication and ztty keeps the remote session. The optional `omztty shell` command opens an independently installed [zrun](https://github.com/LIghtJUNction/zrun); `omztty shell --zsh` selects the Ink zsh preset.
 
 ## Install
 
@@ -62,7 +62,7 @@ Use `omztty memory setup` to enable an already installed `zmem.service`. [Memory
 
 ## Ink preset
 
-A warm graphite, linen and copper palette, generous spacing and a two-line prompt with the path, cached Git branch and command status. The prompt uses zsh builtins; installed fonts fall back through Fontconfig. [Customize the preset](docs/installation.md#ink-appearance).
+A warm graphite, linen and copper palette, generous spacing and a two-line prompt with the path, cached Git branch and command status. The prompt uses zsh builtins; ztty selects installed fonts through its native font reader. [Customize the preset](docs/installation.md#ink-appearance).
 
 The [workstation report](docs/reports/workspace-0.2.1.md) records the deployed Ink configuration, desktop launch chain, broker reuse, recovery steps and acceptance scope.
 
@@ -114,7 +114,8 @@ Ink provides settings for zsh, ztty, Neovim, Kitty, Foot, Ghostty, tmux, fzf, ba
 ## Everyday commands
 
 ```sh
-omztty terminal        # Open ztty with the suite's zsh configuration
+omztty terminal        # Open ztty with your normal configuration
+omztty ssh host work   # Use a persistent remote ztty session
 omztty shell           # Try the shell in your current terminal
 omztty info            # Native system overview
 omztty doctor          # Check binaries, system dependencies and zmem service

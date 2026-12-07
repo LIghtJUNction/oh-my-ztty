@@ -1,6 +1,8 @@
 # oh-my-ztty
 
-基于 Project Z 的 Linux 工作环境：**ztty + zrun + zshard + zrc + zdot + zfetch + ssmcp + zmem**。Linux 下，`omztty shell` 默认打开独立的 [zrun](https://github.com/LIghtJUNction/zrun)。请另行安装支持原生 shell 的 zrun。`omztty terminal` 沿用直接启动 `ztty` 时的配置。输入 `omztty shell --zsh` 可使用原来的 Ink zsh 预设、插件和补全。`omztty ai ask` 自动使用该预设。
+ztty 的轻量启动器与可选预设。`omztty terminal` 沿用 ztty 的正常配置；`omztty ssh 主机 会话名` 直接交给 `ztty ssh`，由 OpenSSH 认证、ztty 保留远程会话。配置保存在普通文本文件里。
+
+需要独立 shell 时，`omztty shell` 打开另行安装的 [zrun](https://github.com/LIghtJUNction/zrun)，`omztty shell --zsh` 使用 Ink zsh 提示符、插件和补全。其他组件按需安装。
 
 [官网](https://lightjunction.github.io/oh-my-ztty/) · [English](README.md) · [安装说明](docs/installation.md) · [配置与恢复](docs/configuration.md) · [性能记录](docs/performance.md) · [0.2.1 实机报告](docs/reports/workspace-0.2.1.md)
 
@@ -59,7 +61,7 @@ omztty memory run --class background -- cargo build
 
 ## Ink 默认外观
 
-暖石墨背景、亚麻白文字、铜色重点、28 px 内边距与两行提示符，把路径、Git 分支和输入区分开。Neovim 与终端工具沿用同一套配色。提示符使用 zsh 内置能力；字体通过 Fontconfig 回退，不强制安装图标字体。[自定义预设](docs/installation.md#ink-appearance)。
+暖石墨背景、亚麻白文字、铜色重点、28 px 内边距与两行提示符，把路径、Git 分支和输入区分开。Neovim 与终端工具沿用同一套配色。提示符使用 zsh 内置能力；ztty 通过原生字体读取器选择已安装字体，不强制安装图标字体。[自定义预设](docs/installation.md#ink-appearance)。
 
 [实机报告](docs/reports/workspace-0.2.1.md)记录了 Ink 配置、桌面启动链、broker 复用、恢复步骤与验收范围。
 

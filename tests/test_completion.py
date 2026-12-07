@@ -247,13 +247,13 @@ class InteractiveCompletion(unittest.TestCase):
             "omztty ztty plugin ch": "omztty ztty plugin check",
         })
 
-    def test_preset_terminal_has_no_control_commands(self):
+    def test_terminal_delegates_native_control_commands(self):
         self.start()
         self.cases({
-            "omztty terminal rel": "omztty terminal rel",
-            "omztty terminal att": "omztty terminal att",
-            "omztty terminal mc": "omztty terminal mc",
-            "omztty terminal reload --bin": "omztty terminal reload --bin",
+            "omztty terminal rel": "omztty terminal reload",
+            "omztty terminal att": "omztty terminal attach",
+            "omztty terminal mc": "omztty terminal mcp",
+            "omztty terminal reload --bin": "omztty terminal reload --binary",
             "omztty terminal -e ztty rel": "omztty terminal -e ztty reload",
             "omztty terminal -- ztty att": "omztty terminal -- ztty attach",
             "ztty att": "ztty attach",
@@ -518,9 +518,45 @@ class InteractiveCompletion(unittest.TestCase):
                     prefix + " --version --al": prefix + " --version --all",
                 })
 
+
+    def test_remote_ssh_options_delegate_to_native_completion(self):
+        self.start()
+        for prefix in ("ztty ssh", "omztty ztty ssh", "omztty terminal ssh", "omztty ssh"):
+            with self.subTest(prefix=prefix):
+                self.cases({
+                    prefix + " --no-r": prefix + " --no-reconnect",
+                    prefix + " --obs": prefix + " --observe",
+                    prefix + " --no-reconnect --obs": prefix + " --no-reconnect --observe",
+                    prefix + " --no-reconnect --recon": prefix + " --no-reconnect --recon",
+                    prefix + " --observe --take": prefix + " --observe --take",
+                    prefix + " fixture session --no-rec": prefix + " fixture session --no-reconnect",
+                    prefix + " fixture session -- printf --no-rec": prefix + " fixture session -- printf --no-rec",
+                    prefix + " --remote-bin -e --obs": prefix + " --remote-bin -e --observe",
+                })
+
+    def test_mux_resolve_options_use_native_argument_boundaries(self):
+        self.start()
+        for prefix in ("ztty", "omztty ztty", "omztty terminal"):
+            with self.subTest(prefix=prefix):
+                self.cases({
+                    prefix + " mux res": prefix + " mux resolve",
+                    prefix + " mux resolve --geom": prefix + " mux resolve --geometry",
+                    prefix + " mux resolve --exp": prefix + " mux resolve --expected",
+                    prefix + " mux resolve fixture --obs": prefix + " mux resolve fixture --observe",
+                    prefix + " mux resolve --geometry 100x28 --exp":
+                        prefix + " mux resolve --geometry 100x28 --expected",
+                    prefix + " mux resolve --expected file": prefix + " mux resolve --expected file",
+                    prefix + " mux resolve --term": prefix + " mux resolve --term",
+                    prefix + " mux attach --term": prefix + " mux attach --terminal",
+                    prefix + " mux resolve fixture -- printf --obs":
+                        prefix + " mux resolve fixture -- printf --obs",
+                    prefix + " mux attach fixture -- printf --term":
+                        prefix + " mux attach fixture -- printf --term",
+                })
+
     def test_reload_executable_paths_are_absolute_and_never_executed(self):
         self.start()
-        for prefix in ("ztty", "omztty ztty"):
+        for prefix in ("ztty", "omztty ztty", "omztty terminal"):
             with self.subTest(prefix=prefix):
                 self.assertEqual(self.complete(prefix + " rel"), shlex.split(prefix + " reload"))
                 self.assertEqual(self.complete(prefix + " reload --bin"),
