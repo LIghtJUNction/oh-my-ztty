@@ -40,8 +40,6 @@ package() {
     local runtime="$pkgdir/usr/share/oh-my-ztty"
     python scripts/build_bundle.py --arch any --rolling --stage "$pkgdir/usr"
     printf 'pacman\n%s\n' "$pkgname" > "$runtime/PACKAGE_MANAGER"
-    install -Dm644 packaging/oh-my-ztty.desktop "$pkgdir/usr/share/applications/oh-my-ztty.desktop"
-    install -Dm644 packaging/oh-my-ztty.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/oh-my-ztty.svg"
     install -Dm644 packaging/omztty.1 "$pkgdir/usr/share/man/man1/omztty.1"
     install -d "$pkgdir/usr/share/zsh/site-functions"
     ln -s ../../oh-my-ztty/packaging/completions/_omztty "$pkgdir/usr/share/zsh/site-functions/_omztty"

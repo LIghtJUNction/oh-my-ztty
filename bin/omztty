@@ -15,7 +15,7 @@ usage() {
 oh-my-ztty — a lean terminal workspace
 Usage: omztty COMMAND [ARGS...]
   shell       Open native zrun; use --zsh for the zsh preset
-  terminal    Open ztty with native zrun; --zsh selects the zsh preset
+  terminal    Open the system ztty with its normal configuration
   ai          Connect this directory through system ssmcp
   config      Manage the unified zrc profile through zdot
   setup       Set up shell settings and optional private GitHub sync
@@ -97,42 +97,6 @@ find_system_ztty() {
     printf 'omztty: install ztty separately and make it available on PATH\n' >&2
     return 127
 }
-suite_socket() {
-    if [ -n "${OMZTTY_SOCKET:-}" ]; then
-        export ZTTY_SOCKET="$OMZTTY_SOCKET"
-    else
-        IFS= read -r version < "$root/VERSION"
-        terminal_id=$(stat -Lc '%d-%i' -- "$terminal_binary")
-        generation=${root##*/}
-        if [ -f "$root/ROLLING" ]; then
-            IFS= read -r revision < "$root/ROLLING"
-            version=$(printf 'rolling-%.12s' "$revision")
-        elif [ -f "$root/LOCAL-PROVENANCE.json" ] && [ -f "$root/.archive-sha256" ]; then
-            IFS= read -r digest < "$root/.archive-sha256"
-            variant=$(printf '%s-local-%.12s' "$version" "$digest")
-            case "$generation" in
-                "$variant-linux-x86_64"|"$variant-linux-aarch64") version=$variant ;;
-            esac
-        fi
-        export ZTTY_SOCKET="@oh-my-ztty-$(id -u)-$version-$terminal_id"
-    fi
-}
-terminal_needs_default_shell() {
-    # Match ztty option arity without consuming its command arguments.
-    # In particular, a value such as --name '-e' is not an execution boundary.
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-            --config|--name|--cwd|--font|--geometry|--scrollback|--tab|--split-right|--split-down|--backend|--display|--title|--text-plugin)
-                [ "$#" -ge 2 ] || return 1
-                shift 2 ;;
-            --observe|--headless|--terminal) shift ;;
-            -e|--execute|--|--help|-h|--version|-V) return 1 ;;
-            # Let ztty diagnose unknown arguments and missing option values.
-            *) return 1 ;;
-        esac
-    done
-    return 0
-}
 # The older zrun facade shares a release version with the first native shell.
 # Probe a noninteractive capability; querying the facade cannot enter its backend.
 supports_native_zrun() {
@@ -166,7 +130,7 @@ find_native_zrun() {
         candidate=${directory:-.}/zrun
         if supports_native_zrun "$candidate"; then readlink -f -- "$candidate"; return; fi
     done
-    printf '%s\n' 'omztty: native zrun is required for the default shell. Install the independent zrun shell or set OMZTTY_ZRUN to its absolute path. Use omztty shell --zsh or omztty terminal --zsh for the zsh preset.' >&2
+    printf '%s\n' 'omztty: native zrun is required for the default shell. Install the independent zrun shell or set OMZTTY_ZRUN to its absolute path. Use omztty shell --zsh for the zsh preset.' >&2
     return 127
 }
 preset_zsh() {
@@ -181,31 +145,17 @@ preset_zsh() {
     exec zsh -d "$@"
 }
 case "$cmd" in
-    shell|terminal)
-        case ":${PATH-}:" in
-            *":${self%/*}:"*) ;;
-            *) export PATH="${self%/*}${PATH:+:$PATH}" ;;
-        esac
+    terminal|ztty)
+        terminal_binary=$(find_system_ztty) || exit $?
+        exec "$terminal_binary" "$@" ;;
+    shell)
         selected=${OMZTTY_SHELL:-zrun}
         if [ "${1:-}" = --zsh ]; then selected=zsh; shift; fi
-        if [ "$cmd" = terminal ]; then
-            terminal_binary=$(find_system_ztty) || exit $?
-            suite_socket
-            if ! terminal_needs_default_shell "$@"; then
-                exec "$terminal_binary" --config "$root/config/ztty/config" "$@"
-            fi
-        fi
         case "$selected" in
-            zrun)
-                native=$(find_native_zrun) || exit $?
-                if [ "$cmd" = shell ]; then exec "$native" "$@"; fi
-                set -- "$@" -e "$native" ;;
-            zsh)
-                if [ "$cmd" = shell ]; then preset_zsh "$@"; fi
-                set -- "$@" -e "$self" shell --zsh ;;
+            zrun) native=$(find_native_zrun) || exit $?; exec "$native" "$@" ;;
+            zsh) preset_zsh "$@" ;;
             *) printf 'omztty: OMZTTY_SHELL must be zrun or zsh\n' >&2; exit 2 ;;
-        esac
-        exec "$terminal_binary" --config "$root/config/ztty/config" "$@" ;;
+        esac ;;
     ai)
         if [ ! -f "$root/SYSTEM_TOOLS" ]; then
             export PATH="$root/bin:$PATH"
@@ -264,7 +214,6 @@ case "$cmd" in
             exec "$root/components/zshard/bin/zshard" "$@"
         fi
         run_component zshard "$@" ;;
-    ztty) terminal_binary=$(find_system_ztty) || exit $?; suite_socket; exec "$terminal_binary" "$@" ;;
     doctor)
         failed=0
         suite_revision
